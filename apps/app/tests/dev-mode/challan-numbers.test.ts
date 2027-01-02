@@ -271,7 +271,7 @@ describe("typed challan numbers", () => {
     expect((await read(first.id)).challanNo).toBe("JE-1");
   });
 
-  test("the next number in Challan settings is refused only when it is used", async () => {
+  test("the next number in Settings is refused only when it is used", async () => {
     const { make, change, next } = await setUp();
     await make({ number: 50 });
     expect(await (await change({ nextNumber: 50 })).json()).toEqual({

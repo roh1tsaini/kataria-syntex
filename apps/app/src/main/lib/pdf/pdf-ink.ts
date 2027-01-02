@@ -39,7 +39,10 @@ import {
 /** PDF points in one millimetre. */
 export const PT_PER_MM = 72 / 25.4;
 
-type FaceName = "sans" | "sansBold" | "serifBold";
+type StandardFace = "sans" | "sansBold" | "serifBold";
+/** The label's own letters, by weight (`label-faces.ts`). */
+export type LabelFace = "500" | "600" | "700" | "800" | "850";
+type FaceName = StandardFace | LabelFace;
 
 export type TextStyle = {
   face: FaceName;
@@ -53,19 +56,25 @@ export type TextStyle = {
 
 export type TextLine = { text: string; width: number };
 
-type Face = {
-  font: PDFFont;
-  serif: boolean;
+/** The letters of one font in one document. */
+export type Face = {
   key: PDFName;
+  ref: PDFRef;
+  /** Code points it can spell. */
+  letters: ReadonlySet<number>;
   ascent: number;
   descent: number;
+  /** The browser's font for a word these letters cannot spell. */
   css: string;
-  /** Character widths in thousandths of the size. */
-  widths: Map<string, number>;
+  /** Width of a run as a multiple of its size. */
+  ems: (text: string) => number;
+  show: (text: string) => PDFOperator;
+  /** Writes what the font still owes the file. */
+  finish: () => Promise<void>;
 };
 
 const FACES: Record<
-  FaceName,
+  StandardFace,
   { standard: StandardFonts; ascent: number; descent: number; css: string }
 > = {
   sans: {
@@ -131,6 +140,84 @@ const stencilFont = (face: Face) => face.css.replace("{px}", `${STENCIL_PX}px`);
 
 type Pen = CanvasRenderingContext2D;
 
+/** One of the fonts every reader carries. */
+function standardFace(document: PDFDocument, name: StandardFace): Face {
+  const { standard, ascent, descent, css } = FACES[name];
+  const font = document.embedStandardFont(standard);
+  const widths = new Map<string, number>();
+  return {
+    key: PDFName.of(`F-${name}`),
+    ref: font.ref,
+    letters: new Set(font.getCharacterSet()),
+    ascent,
+    descent,
+    css,
+    ems(text) {
+      let ems = 0;
+      for (const char of text) {
+        let width = widths.get(char);
+        if (width === undefined) {
+          width = font.widthOfTextAtSize(char, 1);
+          widths.set(char, width);
+        }
+        ems += width;
+      }
+      return ems;
+    },
+    show: (text) => showText(font.encodeText(text)),
+    finish: () => writeWidths(document, font, name === "serifBold"),
+  };
+}
+
+const standardFaces = (
+  document: PDFDocument,
+): ReadonlyMap<StandardFace, Face> =>
+  new Map(
+    (["sans", "sansBold", "serifBold"] as const).map((name) => [
+      name,
+      standardFace(document, name),
+    ]),
+  );
+
+/**
+ * Writes each letter's width beside its font. A reader without Helvetica or
+ * Times borrows another font, and these widths keep its letters inside the
+ * room measured here instead of running over the next column.
+ */
+async function writeWidths(
+  { context }: PDFDocument,
+  font: PDFFont,
+  serif: boolean,
+): Promise<void> {
+  await font.embed();
+  const widths = new Array<number>(224).fill(0);
+  for (const point of font.getCharacterSet()) {
+    const char = String.fromCodePoint(point);
+    const code = parseInt(font.encodeText(char).asString(), 16);
+    if (code >= 32 && code < 256)
+      widths[code - 32] = Math.round(font.widthOfTextAtSize(char, 1000));
+  }
+  const { ascent, descent } = FACES[serif ? "serifBold" : "sans"];
+  const dictionary = context.lookup(font.ref, PDFDict);
+  dictionary.set(PDFName.of("FirstChar"), context.obj(32));
+  dictionary.set(PDFName.of("LastChar"), context.obj(255));
+  dictionary.set(PDFName.of("Widths"), context.obj(widths));
+  const bold = font.name.includes("Bold");
+  const descriptor = context.obj({
+    Type: "FontDescriptor",
+    FontName: font.name,
+    // Ordinary Latin letters, with strokes when the face has them.
+    Flags: serif ? 34 : 32,
+    FontBBox: [-170, -228, 1003, 962],
+    ItalicAngle: 0,
+    Ascent: Math.round(ascent * 1000),
+    Descent: -Math.round(descent * 1000),
+    CapHeight: serif ? 676 : 718,
+    StemV: bold ? 140 : 88,
+  });
+  dictionary.set(PDFName.of("FontDescriptor"), context.register(descriptor));
+}
+
 /** A canvas pen, or null where there is no page to draw on (a unit test). */
 function createPen(): Pen | null {
   if (typeof document === "undefined") return null;
@@ -163,33 +250,17 @@ export class PdfInk {
 
   private constructor(
     private readonly document: PDFDocument,
-    private readonly faces: Record<FaceName, Face>,
+    private readonly faces: ReadonlyMap<FaceName, Face>,
     private readonly letters: ReadonlySet<number>,
   ) {}
 
-  static create(document: PDFDocument): PdfInk {
-    const face = (name: FaceName): Face => {
-      const { standard, ascent, descent, css } = FACES[name];
-      return {
-        font: document.embedStandardFont(standard),
-        serif: name === "serifBold",
-        key: PDFName.of(`F-${name}`),
-        ascent,
-        descent,
-        css,
-        widths: new Map(),
-      };
-    };
-    const faces = {
-      sans: face("sans"),
-      sansBold: face("sansBold"),
-      serifBold: face("serifBold"),
-    };
-    return new PdfInk(
-      document,
-      faces,
-      new Set(faces.sans.font.getCharacterSet()),
-    );
+  /** Writes with the standard fonts, or with faces that share one alphabet. */
+  static create(
+    document: PDFDocument,
+    faces: ReadonlyMap<FaceName, Face> = standardFaces(document),
+  ): PdfInk {
+    const [first] = faces.values();
+    return new PdfInk(document, faces, first?.letters ?? new Set());
   }
 
   page(widthMm: number, heightMm: number): PdfSheet {
@@ -197,13 +268,15 @@ export class PdfInk {
       widthMm * PT_PER_MM,
       heightMm * PT_PER_MM,
     ]);
-    for (const { key, font } of Object.values(this.faces))
-      page.node.setFontDictionary(key, font.ref);
+    for (const { key, ref } of this.faces.values())
+      page.node.setFontDictionary(key, ref);
     return new PdfSheet(this, page, heightMm);
   }
 
   face(name: FaceName): Face {
-    return this.faces[name];
+    const face = this.faces.get(name);
+    if (!face) throw new Error(`This document has no ${name} letters`);
+    return face;
   }
 
   private canvas(): Pen | null {
@@ -211,47 +284,12 @@ export class PdfInk {
     return this.pen;
   }
 
-  /**
-   * Writes each letter's width beside its font. A reader without Helvetica or
-   * Times borrows another font, and these widths keep its letters inside the
-   * room measured here instead of running over the next column.
-   */
+  /** Called once, after the last page. */
   async finish(): Promise<void> {
-    const { context } = this.document;
-    for (const { font, serif, ascent, descent } of Object.values(this.faces)) {
-      await font.embed();
-      const widths = new Array<number>(224).fill(0);
-      for (const point of this.letters) {
-        const char = String.fromCodePoint(point);
-        const code = parseInt(font.encodeText(char).asString(), 16);
-        if (code >= 32 && code < 256)
-          widths[code - 32] = Math.round(font.widthOfTextAtSize(char, 1000));
-      }
-      const dictionary = context.lookup(font.ref, PDFDict);
-      dictionary.set(PDFName.of("FirstChar"), context.obj(32));
-      dictionary.set(PDFName.of("LastChar"), context.obj(255));
-      dictionary.set(PDFName.of("Widths"), context.obj(widths));
-      const bold = font.name.includes("Bold");
-      const descriptor = context.obj({
-        Type: "FontDescriptor",
-        FontName: font.name,
-        // Ordinary Latin letters, with strokes when the face has them.
-        Flags: serif ? 34 : 32,
-        FontBBox: [-170, -228, 1003, 962],
-        ItalicAngle: 0,
-        Ascent: Math.round(ascent * 1000),
-        Descent: -Math.round(descent * 1000),
-        CapHeight: serif ? 676 : 718,
-        StemV: bold ? 140 : 88,
-      });
-      dictionary.set(
-        PDFName.of("FontDescriptor"),
-        context.register(descriptor),
-      );
-    }
+    for (const face of this.faces.values()) await face.finish();
   }
 
-  /** True when the standard fonts hold every letter of `text`. */
+  /** True when the fonts hold every letter of `text`. */
   spells(text: string): boolean {
     for (const char of text)
       if (!this.letters.has(char.codePointAt(0) ?? 0)) return false;
@@ -301,7 +339,7 @@ export class PdfInk {
 
   /** Width as a multiple of the letter size. */
   private ems(text: string, style: TextStyle): number {
-    const face = this.faces[style.face];
+    const face = this.face(style.face);
     if (!this.spells(text))
       return this.runs(text).reduce((sum, run) => {
         if (this.spells(run)) return sum + this.ems(run, style);
@@ -310,16 +348,7 @@ export class PdfInk {
         pen.font = stencilFont(face);
         return sum + pen.measureText(run).width / STENCIL_PX;
       }, 0);
-    let ems = text.length * (style.tracking ?? 0);
-    for (const char of text) {
-      let width = face.widths.get(char);
-      if (width === undefined) {
-        width = face.font.widthOfTextAtSize(char, 1);
-        face.widths.set(char, width);
-      }
-      ems += width;
-    }
-    return ems;
+    return text.length * (style.tracking ?? 0) + face.ems(text);
   }
 
   /** Neighbouring words that print the same way, spaces kept with the word
@@ -415,7 +444,7 @@ export class PdfInk {
     y: number,
     page: PDFPage,
   ): PDFOperator[] {
-    const face = this.faces[style.face];
+    const face = this.face(style.face);
     const operators: PDFOperator[] = [];
     let left = x;
     for (const run of this.runs(text)) {
@@ -425,7 +454,7 @@ export class PdfInk {
           setFontAndSize(face.key, round(style.size)),
           setCharacterSpacing(round((style.tracking ?? 0) * style.size)),
           setTextMatrix(1, 0, 0, 1, round(left), round(y)),
-          showText(face.font.encodeText(run)),
+          face.show(run),
           endText(),
         );
       } else {
@@ -466,7 +495,7 @@ export class PdfInk {
   private makeStencil(text: string, name: FaceName): Stencil | null {
     const pen = this.canvas();
     if (!pen) return null;
-    const font = stencilFont(this.faces[name]);
+    const font = stencilFont(this.face(name));
     pen.font = font;
     const box = pen.measureText(text);
     const left = Math.ceil(box.actualBoundingBoxLeft) + 1;

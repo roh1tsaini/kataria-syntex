@@ -10,7 +10,7 @@ import { Fullscreen, Minus, Plus } from "lucide-react";
 import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
 import { loadPdfEngine } from "@/lib/pdf/load-pdf-engine";
 import type { OpenPdf } from "@/lib/pdf/pdf-engine";
-import type { PdfFile, PdfRegion } from "@/lib/pdf/pdf-file";
+import type { PdfFile, PdfParts, PdfRegion } from "@/lib/pdf/pdf-file";
 import { paperSize, type PdfSize } from "@/lib/pdf/pdf-layout";
 import { Button } from "@/ui/components/ui/button";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
@@ -28,22 +28,19 @@ type Opened = {
   document: OpenPdf;
   pages: readonly PdfSize[];
   pictures: Map<number, HTMLCanvasElement>;
+  viewers: number;
+  timer: number;
 };
 
 /**
- * The PDF opened last, and how many viewers show it. React can take a viewer's
- * effects away and bring them back at once, so a PDF is not closed the moment
- * its last viewer leaves.
+ * How long a PDF without a viewer stays open. React can take a viewer's effects
+ * away and bring them back at once, so a PDF is not closed the moment its last
+ * viewer leaves. A page can hold several viewers, each with a PDF of its own.
  */
-let recent: { opened: Opened; viewers: number; timer: number } | null = null;
-/** How long a PDF without a viewer stays open. */
 const KEEP_MS = 1000;
 
 function close(opened: Opened) {
-  if (recent?.opened === opened) {
-    window.clearTimeout(recent.timer);
-    recent = null;
-  }
+  window.clearTimeout(opened.timer);
   opened.document.close();
   for (const picture of opened.pictures.values()) free(picture);
   opened.pictures.clear();
@@ -51,18 +48,13 @@ function close(opened: Opened) {
 
 /** A viewer shows `opened`. The undo closes it, at once or after a moment. */
 function show(opened: Opened, leaving: () => boolean) {
-  if (recent?.opened !== opened) {
-    if (recent && recent.viewers === 0) close(recent.opened);
-    recent = { opened, viewers: 0, timer: 0 };
-  }
-  const mine = recent;
-  window.clearTimeout(mine.timer);
-  mine.viewers += 1;
+  window.clearTimeout(opened.timer);
+  opened.viewers += 1;
   return () => {
-    mine.viewers -= 1;
-    if (mine.viewers > 0) return;
-    if (leaving() && recent === mine)
-      mine.timer = window.setTimeout(() => close(opened), KEEP_MS);
+    opened.viewers -= 1;
+    if (opened.viewers > 0) return;
+    if (leaving())
+      opened.timer = window.setTimeout(() => close(opened), KEEP_MS);
     else close(opened);
   };
 }
@@ -79,6 +71,7 @@ export function PdfViewer({
   onRetry,
   paper = "a5-landscape",
   phoneFocus,
+  parts,
   className,
 }: {
   /** Null while it is being made, or when that failed. */
@@ -90,6 +83,8 @@ export function PdfViewer({
   /** The sheet to hold a place for until `file` names its own. */
   paper?: PrintPaper;
   phoneFocus?: PdfRegion;
+  /** How the sheet is divided, for the blank one. */
+  parts?: PdfParts;
   className?: string;
 }) {
   const phone = useFormFactor();
@@ -123,6 +118,8 @@ export function PdfViewer({
               () => document.firstSize,
             ),
             pictures: new Map(),
+            viewers: 0,
+            timer: 0,
           });
         },
         () => {
@@ -200,6 +197,7 @@ export function PdfViewer({
   const controlsRef = useRef<HTMLDivElement>(null);
   const percentRef = useRef<HTMLSpanElement>(null);
   const view = usePdfView({
+    paper: sheet,
     pages,
     focus,
     phone,
@@ -273,6 +271,7 @@ export function PdfViewer({
                   document={document?.document ?? null}
                   picture={document?.pictures.get(index)}
                   focus={region}
+                  parts={parts}
                   hold={view.holdSheet}
                   onDrawn={onDrawn}
                   onGone={onGone}

@@ -13,7 +13,8 @@ import { PdfActions, pdfMenuItems } from "@/ui/components/pdf-actions";
 import {
   PaperEdges,
   useEscapeBack,
-  useHeadingActions,
+  useHeadingRoom,
+  type SwitchPlace,
 } from "@/ui/components/pdf-page-parts";
 import { PdfViewer } from "@/ui/components/pdf-viewer";
 import { Button } from "@/ui/components/ui/button";
@@ -25,7 +26,10 @@ import "./pdf-page.css";
 // behind it follows here, so the first PDF opens without a wait.
 warmLater(warmPdfViewer);
 
-type ViewerProps = Omit<ComponentProps<typeof PdfViewer>, "className">;
+/** One PDF of the page, with what its viewer shows while it is made. */
+export type PagePaper = Omit<ComponentProps<typeof PdfViewer>, "className"> & {
+  id: string;
+};
 type ActionProps = Omit<
   ComponentProps<typeof PdfActions>,
   "file" | "crowded" | "inRow"
@@ -33,10 +37,13 @@ type ActionProps = Omit<
 
 /**
  * A record shown as its PDF: a whole page, like New challan. The paper takes
- * the work area under the heading, up to its edges.
+ * the work area under the heading, up to its edges. A record with more than one
+ * PDF shows one of them, and each keeps its own zoom and place.
  */
 export function PdfPage({
   id,
+  papers,
+  showing,
   title,
   onBack,
   headingRef,
@@ -47,40 +54,42 @@ export function PdfPage({
   overlays,
   children,
   onPrint,
+  places,
   onShare,
   shareTargets,
   busy,
-  ...viewer
-}: ViewerProps &
-  ActionProps & {
-    /** `data-work-page`, as on every work page. */
-    id: string;
-    title: string;
-    onBack: () => void;
-    headingRef?: Ref<HTMLHeadingElement>;
-    /** The record's own rows behind the three dots. */
-    menu: { label: string; items: readonly MoreMenuItem[] };
-    /** The main button, such as Edit, last in the row. */
-    primary?: ReactNode;
-    /** Delete: the menu's last row on a PC, and the end of the details on a
-     *  phone, as on every record. Waits while `onClick` is missing. */
-    remove?: { label: string; onClick?: () => void };
-    /** A small two-way switch, such as Challan and Details: in the heading row
-     *  on a PC, over the paper on a phone. */
-    switcher?: ReactNode;
-    /** Popups opened from what this page shows. */
-    overlays?: ReactNode;
-    /** Shown in place of the paper, such as the Details side of the switch. */
-    children?: ReactNode;
-  }) {
+}: ActionProps & {
+  /** `data-work-page`, as on every work page. */
+  id: string;
+  papers: readonly PagePaper[];
+  /** The paper on screen, which Print and Share take. */
+  showing: string;
+  title: string;
+  onBack: () => void;
+  headingRef?: Ref<HTMLHeadingElement>;
+  /** The record's own rows behind the three dots. */
+  menu: { label: string; items: readonly MoreMenuItem[] };
+  /** The main button, such as Edit, last in the row. */
+  primary?: ReactNode;
+  /** Delete: the menu's last row on a PC, and the end of the details on a
+   *  phone, as on every record. Waits while `onClick` is missing. */
+  remove?: { label: string; onClick?: () => void };
+  /** What to show, such as Challan and Details. */
+  switcher?: (place: SwitchPlace) => ReactNode;
+  /** Popups opened from what this page shows. */
+  overlays?: ReactNode;
+  /** Shown in place of the paper, such as the Details side of the switch. */
+  children?: ReactNode;
+}) {
   const wide = useWideLayout();
   const pageRef = useRef<HTMLDivElement>(null);
-  const inRow = useHeadingActions(pageRef);
+  const { inRow, switchPlace } = useHeadingRoom(pageRef);
   useEscapeBack(pageRef, onBack);
   const actions = {
-    file: viewer.file,
+    file: papers.find((paper) => paper.id === showing)?.file ?? null,
     inRow,
     onPrint,
+    places,
     onShare,
     shareTargets,
     busy,
@@ -95,7 +104,7 @@ export function PdfPage({
       headingRef={headingRef}
       actions={
         <>
-          {wide && switcher}
+          {wide && switcher?.(switchPlace)}
           <MoreMenu
             label={menu.label}
             items={[
@@ -122,8 +131,9 @@ export function PdfPage({
     >
       <PdfPageBody
         pageRef={pageRef}
-        switcher={wide ? undefined : switcher}
-        {...viewer}
+        switcher={wide ? undefined : switcher?.(switchPlace)}
+        papers={papers}
+        showing={showing}
       >
         {children && (
           <>
@@ -151,17 +161,22 @@ export function PdfPage({
 /** What stands between the title and the buttons. */
 function PdfPageBody({
   pageRef,
+  papers,
+  showing,
   switcher,
   children,
-  ...viewer
-}: ViewerProps & {
+}: {
+  papers: readonly PagePaper[];
+  showing: string;
   pageRef: Ref<HTMLDivElement>;
   switcher?: ReactNode;
   children?: ReactNode;
 }) {
-  // The paper stays as it was, zoom and place, while the details cover it.
-  const [seen, setSeen] = useState(!children);
-  if (!children && !seen) setSeen(true);
+  // A paper opens the first time it is shown, and stays as it was, zoom and
+  // place, while another one or the details stand in front of it.
+  const now = children ? null : showing;
+  const [seen, setSeen] = useState<readonly string[]>([]);
+  if (now !== null && !seen.includes(now)) setSeen([...seen, now]);
   return (
     <div
       ref={pageRef}
@@ -171,11 +186,13 @@ function PdfPageBody({
       <PaperEdges />
       {switcher && <div className="pdf-page-switch">{switcher}</div>}
       <div className="pdf-page-pane">
-        {seen && (
-          <div className="pdf-page-paper" inert={Boolean(children)}>
-            <PdfViewer {...viewer} />
-          </div>
-        )}
+        {papers
+          .filter(({ id }) => seen.includes(id))
+          .map(({ id, ...viewer }) => (
+            <div key={id} className="pdf-page-paper" inert={id !== now}>
+              <PdfViewer {...viewer} />
+            </div>
+          ))}
         {children && <div className="pdf-page-details">{children}</div>}
       </div>
     </div>

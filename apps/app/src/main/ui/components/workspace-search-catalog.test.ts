@@ -28,6 +28,34 @@ describe("workspaceSearchCatalog", () => {
     expect(hit?.href).toBe("/settings?section=devices");
   });
 
+  test("everyday words lead to the firm's own settings", () => {
+    const hrefs = (query: string) =>
+      workspaceSearchCatalog("company-1", query).map((hit) => hit.href);
+    for (const query of ["prefix", "next number", "1 april"]) {
+      expect(hrefs(query), query).toContain("/settings?section=orders");
+      expect(hrefs(query), query).toContain("/settings?section=challans");
+    }
+    expect(hrefs("order number")).toEqual(["/settings?section=orders"]);
+    for (const query of ["terms", "challan type"])
+      expect(hrefs(query), query).toEqual(["/settings?section=challans"]);
+  });
+
+  test("settings of a firm follow the person's access", () => {
+    const access = {
+      masters: "hidden",
+      orders: "view",
+      job_work: "hidden",
+      challans: "view",
+      color_recipes: "hidden",
+      delete: false,
+    } as const;
+    const hrefs = workspaceSearchCatalog("company-1", "prefix", {
+      role: "staff",
+      access,
+    }).map((hit) => hit.href);
+    expect(hrefs).toEqual(["/settings?section=challans"]);
+  });
+
   test("the Account hit opens its Settings section", () => {
     const hit = workspaceSearchCatalog("company-1", "account").find(
       (entry) => entry.title === "Account",

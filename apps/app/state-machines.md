@@ -123,7 +123,7 @@ stateDiagram-v2
 
 ### Numbers
 
-- `operation_sequences` holds the next number for each firm and series: `ORDER`, each challan of Challan settings, lots and boxes. A run of numbers is taken under the firm lock, so two saves never share one.
+- `operation_sequences` holds the next number for each firm and series: `ORDER`, each challan, lots and boxes. A run of numbers is taken under the firm lock, so two saves never share one.
 - A series that restarts yearly reads the bucket of its financial year, any other the empty bucket. Each number moves both, so turning the restart on or off repeats nothing.
 - Changing a format compares it with every number used, Recycle bin included (`order_number_used`, `challan_number_used`). A record keeps its number and type name as printed.
 
@@ -177,7 +177,7 @@ stateDiagram-v2
 ### Work tabs
 
 - [work-tabs.ts](src/main/store/work-tabs.ts) holds the open tabs and the active one, never business data. When access shrinks, tabs that are no longer allowed go and the address follows the tab that stays.
-- Switching waits only for an unsettled save or an open dialog. Closing a tab with unsaved work shows that tab first and asks.
+- Switching waits only for an unsettled save or an open dialog. Unsaved work in another tab never stops the sidebar or Search in this one; in the same tab the sidebar asks once before discarding it. Closing a tab with unsaved work shows that tab first and asks.
 - One record has one editor. Opening it again goes to the tab that has it ([work-tab-editor.ts](src/main/lib/work-tab-editor.ts)).
 - Changing the firm waits until no tab has unsaved work.
 
@@ -206,6 +206,42 @@ stateDiagram-v2
 
 - A new share replaces the waiting one and deletes its folder. Attached files are deleted after a delay, because WhatsApp still reads them, also when the tab closes.
 - Attaching stops when the chat, the window size or the account changes in the middle ([window.ts](electron/whatsapp/window.ts), [attach.ts](electron/whatsapp/attach.ts)).
+
+### Printing on another PC
+
+A job lives in the print desk, one Cloudflare Durable Object ([desk.ts](src/server/print/desk.ts)), and never in TiDB. The PC's half is in [electron/station](electron/station).
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> sent : Print, for a PC that answers
+  sent --> printing : the PC takes it, and the desk says go
+  sent --> cancelled : Cancel
+  sent --> expired : 60 seconds
+  printing --> done : the printer's queue took it
+  printing --> failed : the PC says why
+  printing --> unknown : no line for 30 seconds, or 6 minutes
+  done --> [*] : deleted after 10 minutes
+```
+
+- **At most once.** The sender makes the job's id, so sending it again returns the same job. A PC prints only after `go`, which is sent once and only from `sent`; nothing ever returns to `sent`. The PC also remembers the ids it took.
+- **Late is never.** The desk checks the 60 seconds again when the PC asks. The PC drops a job whose `go` came more than 90 seconds after the offer, or whose turn came after 3 minutes, so one that slept prints nothing old.
+- **A dropped line** clears offers that were not taken, and the next line gets them again while they are fresh. A running job goes on, and its result is sent on the next line. A PC that comes back without knowing the job makes it `unknown` at once.
+- **Order on the PC:** one job at a time for each printer. An update restart takes no new job and waits for the running one.
+
+A PC's line ([line.ts](electron/station/line.ts)):
+
+| What happens                                        | What the PC does                                                               |
+| --------------------------------------------------- | ------------------------------------------------------------------------------ |
+| No answer to a ping (every 15 seconds)              | Opens a new line after 2 seconds, then 4, 8 and so on, at most 5 minutes       |
+| The computer wakes, or someone signs in             | Opens a line at once                                                           |
+| The computer goes to sleep, or the app quits        | Closes the line, so the PC leaves the list at once                             |
+| Sign-out, a removed device or a change to a person  | The server closes the line; the PC connects again and is checked as new        |
+| Refused: signed out, no access or too old a version | Stays closed until a sign-in, a wake or an unlock, because each try reads TiDB |
+| No line to be had, after ten tries                  | Tries once an hour                                                             |
+| Another PC online has the same id, as in a copy     | Takes a new id and connects again                                              |
+
+The desk counts a PC as online while its last ping is under 35 seconds old.
 
 ### Android installer
 

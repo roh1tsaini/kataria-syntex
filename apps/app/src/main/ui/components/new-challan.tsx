@@ -20,27 +20,6 @@ import { WorkPage } from "./work-page";
 export const ChallanForm = lazyRoute(() =>
   import("./challan-form").then((module) => ({ default: module.ChallanForm })),
 );
-export const ChallanTypesPage = lazyRoute(() =>
-  import("./challan-types").then((module) => ({
-    default: module.ChallanTypesPage,
-  })),
-);
-export const ChallanTypeDetailsPage = lazyRoute(() =>
-  import("./challan-types").then((module) => ({
-    default: module.ChallanTypeDetailsPage,
-  })),
-);
-export const EditChallanTypePage = lazyRoute(() =>
-  import("./challan-types").then((module) => ({
-    default: module.EditChallanTypePage,
-  })),
-);
-export const ChallanTypeForm = lazyRoute(() =>
-  import("./challan-types").then((module) => ({
-    default: module.ChallanTypeForm,
-  })),
-);
-
 const ChallanSetupDialog = lazyRoute(() =>
   import("./challan-settings-form").then((module) => ({
     default: module.ChallanSetupDialog,
@@ -48,7 +27,8 @@ const ChallanSetupDialog = lazyRoute(() =>
 );
 
 /**
- * One New challan for every kind. It opens on the one used last, and picking
+ * One New challan for every kind. It opens on the one used last, which the
+ * Challans list sets to its chip in view, and picking
  * another in the form swaps to the form that one needs. A fixed challan nobody
  * has set up yet asks for its settings first, over the form it is about to open.
  */

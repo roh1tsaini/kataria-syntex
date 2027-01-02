@@ -3,13 +3,17 @@ import {
   fmtRelative,
 } from "@kataria-syntex/shared/format";
 import { INDIA_TIME_ZONE } from "@kataria-syntex/shared/india-time";
+import { once } from "@kataria-syntex/shared/once";
 
-const TIME_FORMAT = new Intl.DateTimeFormat("en-IN", {
-  timeZone: INDIA_TIME_ZONE,
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-});
+const TIME_FORMAT = once(
+  () =>
+    new Intl.DateTimeFormat("en-IN", {
+      timeZone: INDIA_TIME_ZONE,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }),
+);
 
 const CACHE_MAX = 512;
 const dateTimeCache = new Map<string, string>();
@@ -39,7 +43,7 @@ function toDate(value: string | Date): Date | null {
 }
 
 function formatTimeDate(date: Date): string {
-  return TIME_FORMAT.format(date).replace(/\s+/g, " ").trim().toLowerCase();
+  return TIME_FORMAT().format(date).replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 /**

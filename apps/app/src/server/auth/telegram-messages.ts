@@ -20,6 +20,7 @@ import {
 } from "@kataria-syntex/shared/auth-core";
 import type { ApiCode } from "@kataria-syntex/shared/errors";
 import type { HistoryEntry } from "@kataria-syntex/shared/history";
+import { once } from "@kataria-syntex/shared/once";
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import type { ManagedDevice } from "@kataria-syntex/shared/users";
 import type { Notice, NoticePerson } from "../lib/delivery/index";
@@ -28,17 +29,20 @@ import { tg, tgJoin, tgMention, type Markup } from "../lib/telegram-html";
 import type { TelegramTrust } from "./telegram-authority";
 import { telegramCompactId } from "./telegram-input";
 
-const istTime = new Intl.DateTimeFormat("en-IN", {
-  timeZone: INDIA_TIME_ZONE,
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-});
+const istTime = once(
+  () =>
+    new Intl.DateTimeFormat("en-IN", {
+      timeZone: INDIA_TIME_ZONE,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }),
+);
 
 function clock(value: string | number) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return `${istTime.format(date).replace(/\s+/g, " ")} IST`;
+  return `${istTime().format(date).replace(/\s+/g, " ")} IST`;
 }
 const dateTime = (value: string | number) => {
   const time = clock(value);

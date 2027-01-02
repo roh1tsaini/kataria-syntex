@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures/app";
+import { expect, test, pickRowAction } from "./fixtures/app";
 
 const COMPANY = "test-company";
 
@@ -310,7 +310,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
     .filter({ hasText: `Lot ${mainLot.lotNo}` })
     .first();
   await expect(lotCard).toBeVisible();
-  await lotCard.getByRole("button", { name: "Mark returned" }).click();
+  await pickRowAction(lotCard, "Mark returned");
   await expect(
     page
       .locator(".toast-title")

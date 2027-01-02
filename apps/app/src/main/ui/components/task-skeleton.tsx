@@ -5,7 +5,6 @@ import type {
   ChallanRecord,
   ChallanRegisterRecord,
 } from "@kataria-syntex/shared/challan";
-import { isFixedChallan } from "@kataria-syntex/shared/challan-core";
 import type {
   JobWorkRecord,
   OrderRowItem,
@@ -23,12 +22,8 @@ import { useMasters } from "@/store/masters";
 import { jobWorkName } from "@/ui/components/job-lots/job-work-format";
 import { ChallanPaperSkeleton } from "@/ui/components/challan-paper-skeleton";
 import {
-  ChallanTypeDetailsSkeleton,
-  ChallanTypeFormSkeleton,
-  ChallanTypesSkeleton,
   ColorRecipeDetailsSkeleton,
   ColorRecipeFormSkeleton,
-  OrderSettingsSkeleton,
   FormLayerSkeleton,
   JobWorkDetailsSkeleton,
   MasterDetailsSkeleton,
@@ -225,21 +220,8 @@ export function TaskSkeleton({
       );
     if (kind === "detail")
       return over(<OrderDetailsSkeleton order={order} onBack={onBack} />);
-    if (kind === "settings")
-      return over(<OrderSettingsSkeleton onBack={onBack} />);
   }
   if (route === "/challans" || route === "/job-work") {
-    if (kind === "types") return over(<ChallanTypesSkeleton onBack={onBack} />);
-    if (kind === "type-new" || kind === "type-edit")
-      return over(
-        <ChallanTypeFormSkeleton
-          editing={kind === "type-edit"}
-          fixed={isFixedChallan(taskId)}
-          onBack={onBack}
-        />,
-      );
-    if (kind === "type")
-      return over(<ChallanTypeDetailsSkeleton onBack={onBack} />);
     if (kind === "new") {
       const handoff = readChallanHandoff(params);
       const requestedUse =

@@ -134,6 +134,49 @@
   line-height: var(--leading-body);
 }
 
+/* Every typed setting has one width, so fields start and end on one line. */
+.settings-field-control {
+  display: flex;
+  width: 17rem;
+  max-width: 100%;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.settings-field .settings-row-title {
+  width: fit-content;
+}
+.settings-field[data-wide] {
+  padding-block: var(--space-3);
+}
+.settings-field[data-wide] > * {
+  width: 100%;
+  flex: 1 1 100%;
+}
+.settings-field-error {
+  color: var(--destructive);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: 1.5;
+}
+/* A value read in full, such as a number as it prints or long terms. */
+.settings-row-value[data-strong] {
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.settings-row-value[data-block] {
+  width: 100%;
+  color: var(--foreground);
+  text-align: start;
+  white-space: pre-wrap;
+}
+.settings-number {
+  margin-inline-start: var(--space-1);
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
 .settings-tile {
   display: grid;
   width: calc(32px * var(--text-scale));
@@ -184,6 +227,20 @@
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: calc(-1 * var(--focus-outline-w));
 }
+/* The small button of a row answers for all of it. */
+.settings-cover-row {
+  position: relative;
+  cursor: pointer;
+}
+.settings-row-cover::after {
+  position: absolute;
+  border-radius: inherit;
+  content: "";
+  inset: 0;
+}
+.settings-add-row :is(.settings-row-title, .settings-row-chevron) {
+  color: var(--accent-foreground);
+}
 .settings-action-row[data-tone="destructive"] .settings-row-title {
   color: var(--destructive);
 }
@@ -221,6 +278,16 @@
   }
   .settings-row[data-stack] > .settings-row-main {
     flex-basis: 100%;
+  }
+}
+
+@container settings-pane (inline-size < 27rem) {
+  .settings-field {
+    padding-block: var(--space-3);
+  }
+  .settings-field > * {
+    width: 100%;
+    flex: 1 1 100%;
   }
 }
 

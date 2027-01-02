@@ -20,6 +20,7 @@ import {
 } from "./telegram-bot-common";
 import { telegramCompactId } from "./telegram-input";
 import { codeSentMessage, proposals, setupDoneNote } from "./telegram-messages";
+import { dropPrintLines } from "../print/client";
 import {
   createUser,
   createUserCode,
@@ -185,6 +186,7 @@ async function execute(
         .strict()
         .parse(action.payload);
       await updateUser(db, manager, userId, patch);
+      await dropPrintLines(env, { userId });
       const onlyAccess =
         patch.access !== undefined &&
         patch.name === undefined &&
@@ -201,6 +203,7 @@ async function execute(
       const { userId } = oneUser.parse(action.payload);
       const blocked = action.kind === "user.block";
       await setUserBlocked(db, manager, userId, blocked);
+      await dropPrintLines(env, { userId });
       return {
         label: blocked ? "Person blocked" : "Person unblocked",
         userId,
@@ -209,6 +212,7 @@ async function execute(
     case "user.reset": {
       const { userId } = oneUser.parse(action.payload);
       await resetUser(db, manager, userId);
+      await dropPrintLines(env, { userId });
       return { label: "Signed out everywhere", userId };
     }
     case "user.code": {
@@ -245,6 +249,7 @@ async function execute(
         .strict()
         .parse(action.payload);
       await revokeUserDevice(db, manager, userId, deviceId);
+      await dropPrintLines(env, { deviceId });
       return { label: "Device removed", userId };
     }
   }

@@ -16,7 +16,7 @@ import type {
   OrderRowItem,
   OrderRowSortKey,
 } from "@kataria-syntex/shared/job-work-flow";
-import { fetchOrder } from "@/lib/business-api";
+import { fetchOrder } from "@/lib/order-details-helpers";
 import {
   homeLaneQuery,
   invalidateFlowQueries,
@@ -38,7 +38,7 @@ import {
   useBoardThreeColumns,
   type HomeLaneId,
 } from "@/ui/components/flow-skeletons";
-import { useMarkReturned } from "@/ui/components/job-lots/return-sheet";
+import { useMarkReturned } from "@/ui/components/job-lots/use-mark-returned";
 import { sectionsFor } from "@/ui/components/nav-config";
 import {
   OrderReturnSheetHost,
@@ -172,7 +172,6 @@ function useHomeLane(
   companyId: string,
   filters: HomeLaneFilters,
   enabled: boolean,
-  canAct: boolean,
 ): HomeLaneData {
   const query = useInfiniteQuery({
     ...homeLaneQuery(account, companyId, id, filters),
@@ -198,7 +197,6 @@ function useHomeLane(
     return {
       id,
       title,
-      canAct,
       count: data?.pages[0]?.summary?.[total] ?? 0,
       rows: [...rows.values()],
       loading: isPending,
@@ -214,7 +212,6 @@ function useHomeLane(
     };
   }, [
     id,
-    canAct,
     data,
     error,
     isPending,
@@ -360,7 +357,6 @@ export function HomePage() {
     activeCompany,
     boardFilters,
     enabled,
-    jobWork.edit,
   );
   const atWorker = useHomeLane(
     "at_worker",
@@ -368,7 +364,6 @@ export function HomePage() {
     activeCompany,
     boardFilters,
     enabled,
-    jobWork.edit,
   );
   const ready = useHomeLane(
     "ready",
@@ -376,7 +371,6 @@ export function HomePage() {
     activeCompany,
     boardFilters,
     enabled,
-    challans.edit,
   );
   const lanes = useMemo(
     () => [toSend, atWorker, ready],
@@ -726,6 +720,9 @@ export function HomePage() {
     />
   ) : undefined;
 
+  // On a phone everything above the cards stays in place, the greeting too.
+  const greetingPinned = phone && showBoard;
+
   return (
     <>
       <div className="work-page-host">
@@ -734,7 +731,7 @@ export function HomePage() {
           className={showBoard ? "home-board-layout" : undefined}
         >
           <PageHeader title="Home" />
-          <HomeGreeting />
+          {!greetingPinned && <HomeGreeting />}
           {masterError && (
             <LoadErrorNotice
               message={masterError}
@@ -762,11 +759,12 @@ export function HomePage() {
           ) : !orders.view ? (
             <PageShortcuts />
           ) : (
-            <>
+            <section className="register-section home-section">
               <RegisterToolbar
                 loading={anyLoading}
                 error={anyError && !allLoaded}
                 title="Home"
+                criteriaKey={`${activeLane}:${criteriaKey}`}
                 rememberShape={false}
                 hideCount={threeColumns}
                 count={
@@ -798,7 +796,17 @@ export function HomePage() {
                 filters={activeFilters}
                 onClearFilters={clearFilters}
                 onClearAll={clearAll}
-                lead={laneChips}
+                lead={
+                  greetingPinned ? (
+                    <>
+                      <HomeGreeting />
+                      {laneChips}
+                    </>
+                  ) : (
+                    laneChips
+                  )
+                }
+                pinLead
                 countEnd={selectButton}
               >
                 <RegisterFilterField
@@ -844,9 +852,7 @@ export function HomePage() {
                   addDenier: masters.edit,
                   makeOrder: orders.edit,
                 }}
-                returningRowId={returningRowId}
                 actionsFor={actionsFor}
-                onMarkReturnedRow={(row) => void markRowsReturned([row])}
                 onMarkReturnedRows={(rows) => void markRowsReturned(rows)}
                 onSendRows={handleSendRows}
                 onDeliverRows={handleDeliverRows}
@@ -854,7 +860,7 @@ export function HomePage() {
                 onLongPressSelect={handleLongPressSelect}
                 onClearSelection={clearSelection}
               />
-            </>
+            </section>
           )}
         </PageLayout>
       </div>

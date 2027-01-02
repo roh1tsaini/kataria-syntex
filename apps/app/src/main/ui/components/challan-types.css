@@ -1,9 +1,4 @@
-/* Challan settings: the list, and the form in its window or its popup. */
-.challan-type-lists {
-  display: grid;
-  gap: var(--space-section);
-}
-
+/* The popup that asks a fixed challan's settings the first time. */
 .challan-setup {
   --form-dialog-w: 32rem;
 }
@@ -53,22 +48,4 @@
   font-weight: 600;
   line-height: var(--leading-heading);
   overflow-wrap: anywhere;
-}
-
-/* Fixed column widths keep the skeleton and loaded rows aligned. */
-.record-table:has(.challan-type-col-name) {
-  table-layout: fixed;
-}
-
-.record-table:has(.challan-type-col-name) tbody td {
-  vertical-align: middle;
-}
-
-.challan-type-col-name {
-  width: 55%;
-}
-
-.challan-type-col-actions {
-  width: 5.5rem;
-  white-space: nowrap;
 }

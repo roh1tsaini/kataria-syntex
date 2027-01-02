@@ -1,6 +1,6 @@
 /**
  * A record opened from another page, such as a challan from an order or from
- * search, goes back to that page. Whoever opens it marks the history entry.
+ * search, or a part of Settings from its list, goes back to that page. Whoever opens it marks the history entry.
  */
 const MARK = "openedFrom";
 export const OPENED_FROM = { [MARK]: true } as const;

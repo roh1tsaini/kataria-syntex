@@ -34,6 +34,10 @@ const API_CODES = [
   "color_recipe_master_binned",
   "last_company_delete",
   "ai_connections_off",
+  // printing on another PC
+  "print_station_offline",
+  "print_printer_changed",
+  "print_unavailable",
   // auth / identity
   "invalid_identifier",
   "invalid_code",

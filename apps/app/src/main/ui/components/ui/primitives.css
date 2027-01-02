@@ -1594,8 +1594,17 @@
   overflow: hidden;
 }
 
+/* The boxes between that scroller and the list, each by its own name: asked of
+   every div, `:has()` searched each one of every page, sheet or no sheet. */
 :is(.ui-form-sheet-choice-scroll, .ui-field-sheet-scroll):has(.picker-sheet)
-  :is(div, .ui-field-sheet-body, .ring-room):not([hidden]):has(.picker-sheet) {
+  :is(
+    .ui-field-sheet-primary,
+    .ui-field-sheet-choice,
+    .ui-form-sheet-choice-slot,
+    [data-slot="field-action-sheet-choice"],
+    .ui-field-sheet-body,
+    .ring-room
+  ):not([hidden]) {
   display: flex;
   min-height: 0;
   flex: 1 1 auto;

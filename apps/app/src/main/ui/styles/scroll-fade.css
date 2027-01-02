@@ -274,7 +274,7 @@
     }
 
     .shell-scroll:not(.shell-tab-pane-whatsapp)::before {
-      top: var(--work-heading-h, 0px);
+      top: max(var(--work-heading-h, 0px), var(--register-pin-h, 0px));
       margin-bottom: calc(-1 * var(--scroll-fade-y));
     }
 
@@ -283,7 +283,7 @@
       margin-top: calc(-1 * var(--scroll-fade-y));
     }
 
-    /* A wide register pins its table header to the page's top edge, so the table
+    /* A wide register pins its table header under its controls, so the table
      sits above the top strip and its header stays sharp. The bottom strip keeps
      its place over the rows. */
     @media (width >= 768px) {
@@ -362,6 +362,10 @@
       width: var(--scroll-fade-x);
       pointer-events: none;
       opacity: 0;
+    }
+
+    :is(.register-table-frame, .register-head-fade, .entry-table-frame)::before,
+    :is(.register-table-frame, .register-head-fade, .entry-table-frame)::after {
       animation-duration: auto !important;
       animation-timing-function: linear !important;
       animation-fill-mode: both !important;
@@ -377,7 +381,11 @@
         var(--card) var(--table-head-h)
       );
     }
-    :is(.register-table-frame, .entry-table-frame)::before {
+    :is(
+      .register-table-frame,
+      .register-head-fade,
+      .entry-table-frame
+    )::before {
       mask-image: linear-gradient(
         to right,
         black 0%,
@@ -387,7 +395,7 @@
       );
     }
 
-    :is(.register-table-frame, .entry-table-frame)::after {
+    :is(.register-table-frame, .register-head-fade, .entry-table-frame)::after {
       mask-image: linear-gradient(
         to left,
         black 0%,
@@ -401,9 +409,39 @@
     .register-table-frame::after {
       top: 0;
       bottom: 6px;
+      background: var(--card);
     }
 
-    .register-table-frame::before {
+    /* The heading row is pinned while its rows travel, so its own fades pin
+     with it, in its own color. */
+    .register-head-fade {
+      position: sticky;
+      z-index: calc(var(--z-base) + 1);
+      inset-block-start: calc(var(--register-pin-h, 0px) + var(--border-w));
+      height: var(--table-head-h);
+      margin-block-end: calc(-1 * var(--table-head-h));
+      pointer-events: none;
+    }
+
+    .register-head-fade::before,
+    .register-head-fade::after {
+      content: "";
+      position: absolute;
+      inset-block: 0 var(--border-w);
+      width: var(--scroll-fade-x);
+      background: var(--table-head-surface);
+    }
+
+    /* The measured width reaches no child by itself (screens.css). */
+    .register-table-frame::before,
+    .register-head-fade,
+    .register-head-fade::before {
+      --register-identity-w: inherit;
+    }
+
+    .register-table-frame::before,
+    .register-head-fade::before {
+      opacity: 0;
       inset-inline-start: var(--register-identity-w, 0px);
       animation-name: scroll-fade-in !important;
       animation-timeline: --register-table-x !important;
@@ -412,12 +450,15 @@
 
     /* Below 40rem the identity column unpins, so the leading fade starts at 0. */
     @container register-table-frame (width < 40rem) {
-      .register-table-frame::before {
+      .register-table-frame::before,
+      .register-head-fade::before {
         inset-inline-start: 0;
       }
     }
 
-    .register-table-frame::after {
+    .register-table-frame::after,
+    .register-head-fade::after {
+      opacity: 0;
       inset-inline-end: var(--register-actions-w, 0px);
       animation-name: scroll-fade-out !important;
       animation-timeline: --register-table-x !important;
@@ -480,6 +521,7 @@
     .shell-scroll:not(.shell-tab-pane-whatsapp),
     .settings-dialog-pane,
     .register-table-frame,
+    .register-head-fade,
     .entry-table-frame
   )::before,
 :root[data-contrast]
@@ -487,6 +529,7 @@
     .shell-scroll:not(.shell-tab-pane-whatsapp),
     .settings-dialog-pane,
     .register-table-frame,
+    .register-head-fade,
     .entry-table-frame
   )::after {
   display: none !important;

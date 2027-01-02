@@ -349,6 +349,12 @@ describe("planPageTransition", () => {
 });
 
 describe("parseTransitionLocation", () => {
+  test("a challan opened in Settings is a layer over its section", () => {
+    const list = "/settings?section=challans";
+    expect(parseTransitionLocation(list).depth).toBe(1);
+    expect(parseTransitionLocation(`${list}&challan=new`).depth).toBe(2);
+  });
+
   test("masters task parts parse as normal work layers", () => {
     expect(
       parseTransitionLocation("/masters?list=company&task=view:test-company"),

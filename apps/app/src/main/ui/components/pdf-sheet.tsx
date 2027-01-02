@@ -7,7 +7,7 @@ import {
   type CSSProperties,
 } from "react";
 import type { OpenPdf } from "@/lib/pdf/pdf-engine";
-import type { PdfRegion } from "@/lib/pdf/pdf-file";
+import type { PdfParts, PdfRegion } from "@/lib/pdf/pdf-file";
 import { pictureSize, PX_PER_POINT, type PdfBox } from "@/lib/pdf/pdf-layout";
 import { Skeleton } from "@/ui/components/motion";
 
@@ -33,6 +33,7 @@ export const PdfSheet = memo(function PdfSheet({
   document,
   picture,
   focus,
+  parts,
   hold,
   onDrawn,
   onGone,
@@ -51,6 +52,7 @@ export const PdfSheet = memo(function PdfSheet({
   /** A picture drawn moments ago for the same bytes. */
   picture?: HTMLCanvasElement;
   focus?: PdfRegion;
+  parts?: PdfParts;
   hold: (index: number, node: HTMLElement | null) => void;
   onDrawn: (index: number, picture: HTMLCanvasElement) => void;
   onGone: (index: number, picture: HTMLCanvasElement) => void;
@@ -172,7 +174,7 @@ export const PdfSheet = memo(function PdfSheet({
         height: box.height,
       }}
     >
-      {!drawn && <SheetSkeleton focus={focus} />}
+      {!drawn && <SheetSkeleton focus={focus} parts={parts} />}
       <div ref={pictureRef} className="pdf-picture" aria-hidden />
       {phone ? (
         <p className="sr-only">{words}</p>
@@ -194,12 +196,23 @@ export function free(canvas: HTMLCanvasElement) {
   canvas.width = canvas.height = 0;
 }
 
-/** Waiting bars for one sheet, or for each copy a sheet holds side by side. */
-function SheetSkeleton({ focus }: { focus?: PdfRegion }) {
-  const copies = focus ? Math.max(1, Math.round(1 / focus.width)) : 1;
+/** Waiting bars for one sheet, or for each part or copy a sheet holds. */
+function SheetSkeleton({
+  focus,
+  parts,
+}: {
+  focus?: PdfRegion;
+  parts?: PdfParts;
+}) {
+  const across =
+    parts?.across ?? (focus ? Math.max(1, Math.round(1 / focus.width)) : 1);
   return (
-    <div className="pdf-sheet-skeleton" aria-hidden>
-      {Array.from({ length: copies }, (_, copy) => (
+    <div
+      className="pdf-sheet-skeleton"
+      style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}
+      aria-hidden
+    >
+      {Array.from({ length: across * (parts?.down ?? 1) }, (_, copy) => (
         <div key={copy} className="pdf-sheet-skeleton-copy">
           <Skeleton className="h-[5%] w-1/2 self-center" />
           <Skeleton className="h-[2.5%] w-3/4 self-center" />

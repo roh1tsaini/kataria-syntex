@@ -101,7 +101,10 @@ async function measurePage(
           };
         })()
       : null;
-    const list = rectOf(tools?.nextElementSibling ?? null);
+    // The cap only draws the card's edge over a pinned heading row.
+    const list = rectOf(
+      document.querySelector(".register-tools ~ :not(.register-cap)"),
+    );
 
     let mainButton: PageMeasure["mainButton"] = null;
     if (buttonLabel) {

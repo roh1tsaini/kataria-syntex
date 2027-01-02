@@ -39,7 +39,7 @@ export function workTabEditorKeys(href: string): string[] {
   const keys: string[] = [];
   for (const layer of layers) {
     if (path === "/challans" || path === "/job-work") {
-      const match = /^(edit|draft|job-edit|type-edit):(.+)$/.exec(layer);
+      const match = /^(edit|draft|job-edit):(.+)$/.exec(layer);
       // Job work and Challans edit the same job work record.
       const key = !match
         ? null

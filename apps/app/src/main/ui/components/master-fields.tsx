@@ -178,6 +178,32 @@ function PhoneListField({
   const id = useId();
   const rows = value.length ? value : [""];
   const rowCount = rows.length;
+  // Each number keeps its own key, so removing one takes away its own row and
+  // never the row of the number that moves up into its place.
+  const [keys, setKeys] = useState<readonly string[]>(() =>
+    rows.map(() => randomId()),
+  );
+  let rowKeys = keys;
+  if (keys.length !== rowCount) {
+    rowKeys = rows.map((_, index) => keys[index] ?? randomId());
+    setKeys(rowKeys);
+  }
+  // A row leaves after its fade, and the list may have changed by then.
+  const latest = useRef({ rows, rowKeys, onChange, onRemove });
+  useEffect(() => {
+    latest.current = { rows, rowKeys, onChange, onRemove };
+  });
+  const removeRow = (key: string) => {
+    const now = latest.current;
+    const index = now.rowKeys.indexOf(key);
+    if (index < 0) return;
+    const nextRows = now.rows.filter((_, at) => at !== index);
+    const nextKeys = now.rowKeys.filter((_, at) => at !== index);
+    latest.current = { ...now, rows: nextRows, rowKeys: nextKeys };
+    setKeys(nextKeys);
+    now.onRemove?.(index);
+    now.onChange(nextRows);
+  };
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const focusAt = useRef<number | null>(null);
   useEffect(() => {
@@ -200,7 +226,7 @@ function PhoneListField({
           const error = errorFor(index);
           const inputId = `${id}-phone-${index}`;
           return (
-            <div key={index} className="master-phone-row">
+            <div key={rowKeys[index]} className="master-phone-row">
               <div className="master-phone-entry">
                 <PhoneInput
                   ref={(element) => {
@@ -221,36 +247,31 @@ function PhoneListField({
                   <RemovePartButton
                     label={`Remove phone number ${index + 1}`}
                     row=".master-phone-row"
-                    onClick={() => {
-                      onRemove?.(index);
-                      onChange(
-                        rows.filter((_, rowIndex) => rowIndex !== index),
-                      );
-                    }}
+                    onClick={() => removeRow(rowKeys[index])}
                   />
                 )}
               </div>
             </div>
           );
         })}
+        {rowCount < MAX_PHONES && (
+          <div className="master-phone-add">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (rowCount >= MAX_PHONES) return;
+                focusAt.current = rowCount;
+                onChange([...rows, ""]);
+              }}
+            >
+              <Plus aria-hidden />
+              Add phone
+            </Button>
+          </div>
+        )}
       </div>
-      {rowCount < MAX_PHONES && (
-        <div className="master-phone-add">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              if (rowCount >= MAX_PHONES) return;
-              focusAt.current = rowCount;
-              onChange([...rows, ""]);
-            }}
-          >
-            <Plus aria-hidden />
-            Add phone
-          </Button>
-        </div>
-      )}
     </Field>
   );
 }
@@ -275,12 +296,15 @@ export function MasterFields({
       value: removeIndexedErrors(rowErrors, prefix, index),
     });
   const removeLocation = (id: string) => {
-    if (value.kind !== "party") return;
-    const index = value.locations.findIndex((row) => row.id === id);
-    if (index >= 0) shiftErrors("locations", index);
-    onChange({
-      ...value,
-      locations: value.locations.filter((row) => row.id !== id),
+    // The row leaves after its fade, and the draft may have changed by then.
+    const draft = valueRef.current;
+    if (draft.kind !== "party") return;
+    const index = draft.locations.findIndex((row) => row.id === id);
+    if (index < 0) return;
+    shiftErrors("locations", index);
+    onChangeRef.current({
+      ...draft,
+      locations: draft.locations.filter((row) => row.id !== id),
     });
   };
   // Stable per-field handlers over the latest draft (through refs), so a

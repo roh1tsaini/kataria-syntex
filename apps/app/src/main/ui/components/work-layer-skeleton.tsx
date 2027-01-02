@@ -7,24 +7,14 @@ import {
 } from "@/ui/components/heading-text";
 import { PhoneInputSkeleton } from "@/ui/components/phone-field";
 import { fmtDay, fmtInt } from "@kataria-syntex/shared/format";
-import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { lotTitleText } from "@/ui/components/job-lots/job-work-format";
 import { useContext, type ReactNode } from "react";
-import {
-  Check,
-  ChevronDown,
-  PencilLine,
-  Plus,
-  Printer,
-  Tag,
-  Trash,
-} from "lucide-react";
+import { Check, PencilLine, Plus, Printer, Tag, Trash } from "lucide-react";
 import {
   ACCESS_AREAS,
   ACCESS_AREA_LABELS,
 } from "@kataria-syntex/shared/access";
-import { FIXED_CHALLAN_NAMES } from "@kataria-syntex/shared/challan-core";
 import {
   masterList,
   type MasterKind,
@@ -44,21 +34,17 @@ import {
   ChallanFoot,
   EMPTY_CHALLAN_TOTALS,
 } from "@/ui/components/challan-summary";
-import {
-  CUSTOM_CHALLANS_LIST,
-  ChallanTypeLists,
-} from "@/ui/components/challan-type-lists";
 import { PackSwitch } from "@/ui/components/pack-switch";
 import { LoadingBadge } from "@/ui/components/register-loading";
 import { Radio } from "@/ui/components/ui/checkbox";
 import { RecordFacts, RecordSection } from "@/ui/components/record-view";
 import { Switch } from "@/ui/components/ui/switch";
-import { Textarea } from "@/ui/components/ui/textarea";
 import { jobWorkName } from "@/ui/components/job-lots/job-work-format";
 import { cn } from "@/ui/lib/cn";
 import { usePageHeading } from "@/ui/components/page-heading";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
+import { FieldSkeleton } from "@/ui/components/field-skeleton";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { Button } from "@/ui/components/ui/button";
@@ -70,7 +56,6 @@ import {
   type WorkPageWidth,
 } from "@/ui/lib/work-layer-context";
 import { useLayerHeading } from "@/ui/lib/layer-heading";
-import { loadingRows } from "@/ui/lib/loaded-shape";
 import {
   AddRowButton,
   LotCards,
@@ -96,7 +81,6 @@ import "@/ui/components/record-view.css";
 import "@/ui/components/shell.css";
 import "@/ui/components/box-rows.css";
 import "@/ui/components/challan-delivery.css";
-import "@/ui/components/challan-types.css";
 import "@/ui/components/tare-controls.css";
 import "@/ui/components/work-window.css";
 import "@/ui/styles/masters.css";
@@ -114,186 +98,6 @@ function SkeletonBack({ onBack }: { onBack: () => void }) {
   useShellBackAction({ onBack, label: "Back" });
   return phone ? null : (
     <BackButton label="Back" className="work-page-back" onClick={onBack} />
-  );
-}
-
-/** Challan settings while the numbers load. */
-export function ChallanTypeListsSkeleton() {
-  const challans = useAccess("challans");
-  const dots = challans.edit && (
-    <DotsButton place="row" className="register-more-button" disabled />
-  );
-  const row = (id: string, name: ReactNode) => ({
-    id,
-    name,
-    next: <TextBar className="w-14" />,
-    actions: dots,
-  });
-  const custom = loadingRows(CUSTOM_CHALLANS_LIST, 0, 12);
-  return (
-    <div role="status" aria-label="Loading challan settings…">
-      <ChallanTypeLists
-        fixed={Object.entries(FIXED_CHALLAN_NAMES)
-          .filter(([id]) => challans.view || id === "job_work")
-          .map(([id, name]) => row(id, name))}
-        custom={
-          challans.view
-            ? Array.from({ length: custom }, (_, index) =>
-                row(String(index), <TextBar className="w-36" />),
-              )
-            : null
-        }
-        none={<TextBar className="w-16" />}
-      />
-    </div>
-  );
-}
-
-/** One challan's settings while they load. */
-export function ChallanTypeDetailsSkeleton({ onBack }: { onBack: () => void }) {
-  const access = useAccess("challans");
-  return (
-    <WorkLayerFrame
-      view
-      width="compact"
-      title="Settings"
-      onBack={onBack}
-      actions={access.edit ? <EditButton /> : undefined}
-      danger={access.remove ? <DeleteButton /> : undefined}
-    >
-      <LoadingName />
-      <RecordFacts
-        facts={[
-          bar("Next number", "w-16"),
-          bar("Restarts every 1 April", "w-8"),
-        ]}
-      />
-    </WorkLayerFrame>
-  );
-}
-
-export function ChallanTypesSkeleton({ onBack }: { onBack: () => void }) {
-  const { edit } = useAccess("challans");
-  return (
-    <WorkLayerFrame
-      width="compact"
-      title="Settings"
-      name="Challan settings"
-      onBack={onBack}
-      actions={
-        edit ? (
-          <Button disabled>
-            <Plus aria-hidden />
-            Add custom challan
-          </Button>
-        ) : undefined
-      }
-    >
-      <ChallanTypeListsSkeleton />
-    </WorkLayerFrame>
-  );
-}
-
-/** `NumberingFields` while it loads. */
-function NumberingSkeleton({
-  nextLabel,
-  previewLabel,
-}: {
-  nextLabel: string;
-  previewLabel: string;
-}) {
-  return (
-    <>
-      <div className="challan-type-numbers">
-        <FieldSkeleton label="Prefix" />
-        <FieldSkeleton label={nextLabel} />
-        <FieldSkeleton label="Suffix" />
-      </div>
-      <div className="challan-type-preview">
-        <span className="challan-type-hint">{previewLabel}</span>
-        <span className="challan-type-preview-value">
-          <TextBar className="w-14" />
-        </span>
-      </div>
-      <div className="settings-list">
-        <div className="settings-list-row">
-          <p className="settings-list-title settings-list-main">
-            Start again from 1 every 1 April
-          </p>
-          <Switch
-            checked={false}
-            disabled
-            aria-label="Start again from 1 every 1 April"
-            onCheckedChange={() => undefined}
-          />
-        </div>
-      </div>
-    </>
-  );
-}
-
-/** Order settings while the numbering loads. */
-export function OrderSettingsSkeleton({ onBack }: { onBack: () => void }) {
-  return (
-    <WorkLayerFrame
-      width="form"
-      title="Settings"
-      name="Order settings"
-      description="Orders already made keep their number."
-      onBack={onBack}
-      actions={<Button disabled>Save changes</Button>}
-    >
-      <div className="work-page-form">
-        <div className="challan-type-section">
-          <NumberingSkeleton
-            nextLabel="Next number"
-            previewLabel="Next order"
-          />
-        </div>
-      </div>
-    </WorkLayerFrame>
-  );
-}
-
-/** A challan's settings form while it loads. */
-export function ChallanTypeFormSkeleton({
-  editing = false,
-  fixed = false,
-  onBack,
-}: {
-  editing?: boolean;
-  /** A fixed challan has no name to type. */
-  fixed?: boolean;
-  onBack: () => void;
-}) {
-  return (
-    <WorkLayerFrame
-      width="form"
-      title={
-        !editing
-          ? "Add custom challan"
-          : fixed
-            ? undefined
-            : "Edit custom challan"
-      }
-      onBack={onBack}
-      actions={
-        <Button disabled>
-          {editing ? "Save changes" : "Add custom challan"}
-        </Button>
-      }
-    >
-      <div className="work-page-form">
-        {!fixed && <FieldSkeleton label="Name" />}
-        <div className="challan-type-section">
-          <NumberingSkeleton
-            nextLabel={editing ? "Next number" : "Start from"}
-            previewLabel={editing ? "Prints as" : "First number"}
-          />
-        </div>
-        <FieldSkeleton label="Terms" area={fixed ? 3 : 4} />
-      </div>
-    </WorkLayerFrame>
   );
 }
 
@@ -728,9 +532,9 @@ export function MasterFormSkeleton({
                     <PhoneInputSkeleton />
                   </div>
                 </div>
-              </div>
-              <div className="master-phone-add">
-                <AddButton label="Add phone" />
+                <div className="master-phone-add">
+                  <AddButton label="Add phone" />
+                </div>
               </div>
             </Field>
             <div className="master-field-grid">
@@ -1030,64 +834,6 @@ export function UserDetailsSkeleton({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** Return sheet body placeholder matching single-lot fields or multi-lot rows. */
-export function ReturnSheetBodySkeleton({
-  count = 1,
-  multi = false,
-}: {
-  count?: number;
-  multi?: boolean;
-}) {
-  if (multi) {
-    const rows = Math.min(Math.max(count, 2), 4);
-    return (
-      <ul
-        className="jw-return-lot-list"
-        role="status"
-        aria-label="Loading lots…"
-      >
-        {Array.from({ length: rows }, (_, index) => (
-          <li key={index} className="jw-return-lot-item" aria-hidden>
-            <div className="min-w-0">
-              <div className="jw-return-title">
-                <TextBar className="w-36" />
-              </div>
-              <div className="jw-return-sub">
-                <TextBar className="w-48" />
-              </div>
-            </div>
-            <Button type="button" variant="outline" size="sm" disabled>
-              Count
-            </Button>
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  return (
-    <div
-      className="grid gap-(--space-3)"
-      role="status"
-      aria-label="Loading lots…"
-    >
-      <div className="form-head jw-return-grid" aria-hidden>
-        <FieldSkeleton label="Return date" />
-      </div>
-      <div className="jw-return-grid" aria-hidden>
-        <FieldSkeleton label="Cones back" />
-        <FieldSkeleton label="Rejected" />
-        <FieldSkeleton label="Weight (kg)" />
-      </div>
-      <div className="disclosure-row" aria-hidden>
-        <div className="disclosure-row-trigger">
-          <span className="disclosure-row-summary">More</span>
-          <ChevronDown className="disclosure-row-chevron" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 type FrameProps = {
   width: WorkPageWidth;
   title?: string;
@@ -1255,43 +1001,6 @@ function PageFrame({
         {!wide && renderedActions}
       </div>
     </PageLayout>
-  );
-}
-
-/** A field with its real label over an empty control of the real size. */
-function FieldSkeleton({
-  label,
-  area = false,
-  required = false,
-  value,
-}: {
-  label: string;
-  /** What the field will hold, when it is already known. */
-  value?: string;
-  required?: boolean;
-  /** A text box, and how many lines it stands tall. */
-  area?: boolean | number;
-}) {
-  return (
-    <Field>
-      <FieldLabel required={required}>{label}</FieldLabel>
-      {area ? (
-        <Textarea rows={area === true ? 2 : area} disabled />
-      ) : value ? (
-        <button
-          type="button"
-          disabled
-          className={cn(
-            SELECT_TRIGGER_CLASS,
-            "h-(--control-h) w-full disabled:bg-card disabled:opacity-100",
-          )}
-        >
-          {value}
-        </button>
-      ) : (
-        <Skeleton shape="control" className="h-(--control-h) w-full" />
-      )}
-    </Field>
   );
 }
 

@@ -25,22 +25,24 @@ export function readNextNumber(value: string): number {
   return /^\d{1,9}$/.test(value.trim()) ? Number(value) : 0;
 }
 
-/** Prefix, next number, suffix and the yearly restart, for challans and orders. */
+/** What the next number looks like, or `…` while it is not a usable one. */
+export function previewNumber(value: NumberingDraft): string {
+  const next = readNextNumber(value.nextNumber);
+  return next ? formatOperationNumber(value.prefix, next, value.suffix) : "…";
+}
+
+/** Prefix, first number, suffix and the yearly restart, as the popup that sets
+ *  a fixed challan up asks for them. */
 export function NumberingFields({
   value,
-  nextLabel,
-  previewLabel,
   error,
   onChange,
 }: {
   value: NumberingDraft;
-  nextLabel: string;
-  previewLabel: string;
   error?: string;
   onChange: (patch: Partial<NumberingDraft>) => void;
 }) {
   const id = useId();
-  const next = readNextNumber(value.nextNumber);
   return (
     <>
       <div className="challan-type-numbers">
@@ -58,7 +60,7 @@ export function NumberingFields({
         </Field>
         <Field data-invalid={Boolean(error) || undefined}>
           <FieldLabel htmlFor={`${id}-next`} required>
-            {nextLabel}
+            Start from
           </FieldLabel>
           <Input
             id={`${id}-next`}
@@ -86,9 +88,9 @@ export function NumberingFields({
         </Field>
       </div>
       <div className="challan-type-preview" role="status">
-        <span className="challan-type-hint">{previewLabel}</span>
+        <span className="challan-type-hint">First number</span>
         <span className="challan-type-preview-value">
-          {next ? formatOperationNumber(value.prefix, next, value.suffix) : "…"}
+          {previewNumber(value)}
         </span>
       </div>
       <div className="settings-list">

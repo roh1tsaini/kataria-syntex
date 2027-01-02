@@ -104,7 +104,7 @@ import {
   isWorkLayerId,
   useWorkLayers,
 } from "@/ui/lib/work-layers";
-import { AssignLotDialog } from "@/ui/components/job-lots/assign-lot-dialog";
+import { LazyAssignLotDialog } from "@/ui/components/job-lots/lazy-assign-lot-dialog";
 import {
   JobWorkDetails,
   JobWorkEditLayer,
@@ -126,17 +126,21 @@ import {
   workerUncountedText,
 } from "@/ui/components/job-lots/job-work-format";
 import { RemoveRejectsDialog } from "@/ui/components/job-lots/remove-rejects-dialog";
-import {
-  ReturnSheet,
-  useMarkReturned,
-} from "@/ui/components/job-lots/return-sheet";
+import { useMarkReturned } from "@/ui/components/job-lots/use-mark-returned";
+import { LazyReturnSheet } from "@/ui/components/order-board/lazy-return-sheet";
 import {
   RegisterCardList,
   RegisterTableList,
 } from "@/ui/components/register-list";
 import "@/ui/components/job-lots/job-lots.css";
 
-const PAGE_LAYERS = [JobWorkForm, JobWorkDetails, JobWorkPaper];
+const PAGE_LAYERS = [
+  JobWorkForm,
+  JobWorkDetails,
+  JobWorkPaper,
+  LazyReturnSheet,
+  LazyAssignLotDialog,
+];
 
 type JobWorkLayer = { kind: "view" | "edit" | "challan"; id: string };
 
@@ -753,33 +757,6 @@ export function JobWorkPage() {
       ),
     [selectable, selectedLotIds, toggleLotSelection],
   );
-  /** The one button a lot's next step has, beside its menu. */
-  const lotActions = useCallback(
-    (lot: JobWorkLotStateRecord, size: "xs" | "sm") => (
-      <>
-        {!canEdit ? null : lot.state !== "returned" ? (
-          <Button variant="outline" size={size} onClick={() => returnLot(lot)}>
-            <Check aria-hidden />
-            Mark returned
-          </Button>
-        ) : lot.allocations.length === 0 ? (
-          <Button
-            variant="outline"
-            size={size}
-            onClick={() => setAssignLot(lot)}
-          >
-            <Tag aria-hidden />
-            Assign to order
-          </Button>
-        ) : null}
-        <RegisterActions
-          record={lotLabel(lot.lotNo)}
-          actions={actionsFor(lot)}
-        />
-      </>
-    ),
-    [actionsFor, canEdit, returnLot],
-  );
   const openRecord = useCallback(
     (id: string) => appendLayer({ kind: "view", id }),
     [appendLayer],
@@ -824,13 +801,16 @@ export function JobWorkPage() {
           {fmtDay(lot.date)}
         </td>
         <td className="register-col-actions" data-actions="">
-          <div className="register-row-actions jw-row-actions-group">
-            {lotActions(lot, "xs")}
+          <div className="register-row-actions">
+            <RegisterActions
+              record={lotLabel(lot.lotNo)}
+              actions={actionsFor(lot)}
+            />
           </div>
         </td>
       </>
     ),
-    [lotActions, openRecord, selectable, tick],
+    [actionsFor, openRecord, selectable, tick],
   );
   const renderLotCard = useCallback(
     (lot: JobWorkLotStateRecord) => {
@@ -879,17 +859,18 @@ export function JobWorkPage() {
               (lot.state === "returned" &&
                 (!lot.counted || lot.lostCones > 0)) ? (
                 <Badge variant={badge.variant}>{badge.label}</Badge>
-              ) : (
-                <span aria-hidden />
-              )
+              ) : null
             }
           >
-            {lotActions(lot, "sm")}
+            <RegisterActions
+              record={lotLabel(lot.lotNo)}
+              actions={actionsFor(lot)}
+            />
           </RegisterCardActions>
         </>
       );
     },
-    [lotActions, openRecord, tick],
+    [actionsFor, openRecord, tick],
   );
   const lotsHead = (
     <>
@@ -1254,6 +1235,7 @@ export function JobWorkPage() {
           <section className="register-section jw-page">
             <RegisterToolbar
               title="Job work"
+              criteriaKey={`${effectiveTab}:${windowKey}`}
               list={
                 effectiveTab === "rejected"
                   ? "Rejected"
@@ -1475,7 +1457,7 @@ export function JobWorkPage() {
 
         {oneTapReturn.sheet}
         {companyId && returnSheetLotIds && (
-          <ReturnSheet
+          <LazyReturnSheet
             companyId={companyId}
             lotIds={returnSheetLotIds}
             onClose={() => setReturnSheetLotIds(null)}
@@ -1483,7 +1465,7 @@ export function JobWorkPage() {
           />
         )}
         {companyId && assignLot && (
-          <AssignLotDialog
+          <LazyAssignLotDialog
             companyId={companyId}
             lot={assignLot}
             onClose={() => setAssignLot(null)}

@@ -29,6 +29,7 @@ import {
   isAndroid,
   prewarmAndroidToken,
 } from "@/lib/platform";
+import { listenForStationJobs } from "@/lib/platform-station";
 import { restoreAddress } from "@/lib/restart-memory";
 import { TaskSkeleton } from "@/ui/components/page-skeletons";
 import { WORK_LAYER_PARAM } from "@/ui/lib/work-layer-param";
@@ -123,12 +124,11 @@ prewarmDevicePermissions();
 // and the profile bootstrap() just hydrated is what the landing route's first
 // query needs to run at all.
 prefetchRouteData(location.pathname + location.search);
-// That seed runs before companies arrive, so a company-scoped landing route
-// (the overview, orders, job work, challans) stopped at
-// the missing company. The first company a load resolves is the earliest those
-// registers can read, so the landing route is seeded once more there. Nothing
-// is guessed from stored state: the callback carries the company the load
-// picked, and it is done after this one pass.
+// That seed runs before companies arrive, so it reads the company that was open
+// last, and the first rows come beside the company list instead of after it.
+// A device with none stored, or whose company is gone, is seeded once more with
+// the first company the load picks; for everyone else that pass finds the read
+// already done. No page shows a company before the list has confirmed it.
 const stopLandingSeed = onActiveCompanyReady(() => {
   stopLandingSeed();
   prefetchRouteData(location.pathname + location.search);
@@ -141,6 +141,7 @@ if (useAuth.getState().user) {
 }
 
 initializeDesktopChrome();
+listenForStationJobs();
 
 // Native Select All can still create a range in a read-only field despite CSS.
 document.addEventListener("select", (event) => {

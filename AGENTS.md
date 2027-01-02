@@ -138,7 +138,7 @@ From the root unless a folder is named. The other scripts are in each `package.j
 ### 4.2 Free-forever and zero-lock-in policy
 
 - $0 now and later, domains included. Never turn on a paid tier, billing or overage; report a cost risk with a free way around it.
-- Cloudflare Workers, D1 and R2 on free hostnames, and TiDB Cloud Starter Free for the business data. No VM, no Docker, no local hosting, no startups or niche vendors. Additions need Rohit's approval.
+- Cloudflare Workers, D1, R2 and Durable Objects (SQLite, free plan, for live lines only) on free hostnames, and TiDB Cloud Starter Free for the business data. No VM, no Docker, no local hosting, no startups or niche vendors. Additions need Rohit's approval.
 - One business database, no sharding or archiving, sized for 10 to 20 years. Website inquiries stay in their own D1.
 - Keep data and assets portable. Losing data or stopping the factory PC is the worst outcome.
 
@@ -173,11 +173,12 @@ From the root unless a folder is named. The other scripts are in each `package.j
 
 ### 6.1 Performance rules
 
+- **Real speed only:** a speed gain comes from less work, never from a shorter or missing animation.
 - **Imports:** `@kataria-syntex/shared` and `app-core` by subpath and Zod by name (ESLint checks both). Helpers the client uses stay out of Zod modules.
-- **First paint:** the sign-in screen loads only the boot core. Routes, dialogs and menus are `React.lazy`. The chunk groups and their reasons are in `apps/app/vite.config.ts`; look at the build output after touching them. Fonts are the `latin` and `latin-ext` subsets only.
-- **Rendering:** narrow Zustand selectors, steady props for memoized rows, `useRegisterWindow` or `@tanstack/react-virtual` for any list that can grow. Format through `fmtInt`, `fmtKg`, `fmtDay` and `fmtDateTime` and match text with `foldSearch`; no `Intl` object or `toLocale*` call per row. A register read that returns the same rows keeps the old array.
+- **First paint:** the sign-in screen loads only the boot core, and Home brings no form field, combobox or Zod. Routes, dialogs and menus are `React.lazy`. The chunk groups and their reasons are in `apps/app/vite.config.ts`; look at the build output after touching them. Fonts are the `latin` and `latin-ext` subsets only.
+- **Rendering:** narrow Zustand selectors, steady props for memoized rows, `useRegisterWindow` or `@tanstack/react-virtual` for any list that can grow. Format through `fmtInt`, `fmtKg`, `fmtDay` and `fmtDateTime` and match text with `foldSearch`; no `Intl` object or `toLocale*` call per row. An `Intl` object is built on first use, through `once` from `shared`, so the first paint never waits for one. A register read that returns the same rows keeps the old array.
 - **Movement:** transforms and opacity through the shared CSS and WAAPI motion, no animation library. No layout read, style write on the root, native call or broad `MutationObserver` per frame of a scroll or a keyboard. Blur stays on small visible controls.
-- **CSS:** state is an attribute written by its owner, never a `:has()` on the document or a register frame.
+- **CSS:** state is an attribute written by its owner, never a `:has()` on the document, a register frame or a bare tag such as `div`. The build writes `:is()` lists out as plain selectors (`apps/app/scripts/plain-selectors.ts`).
 - **Data:** start independent requests together and prefetch on hover or focus. Register data is cached by account, company and criteria, and wiped on sign-out or account change.
 - **API:** reads use `Database`, outside a transaction, in as few round trips as possible: joins, only the needed columns, limits in SQL, independent reads in `Promise.all`. Writes are batched, never one query per row, and lock rows in one fixed order. Only the TiDB HTTP driver, and no `nodejs_compat`.
 - **Desktop and Android:** load the updater and WhatsApp on first use, cross a bridge only when a value changed, and keep disk and keystore work off the UI thread.

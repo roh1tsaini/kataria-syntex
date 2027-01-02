@@ -334,11 +334,7 @@ const RecycleTableList = memo(function RecycleTableList({
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
   const relativeTimeOptions = { now: new Date(), freshLabel: "just now" };
   return (
-    <RegisterTable
-      label="Deleted records"
-      criteriaKey={windowKey}
-      footer={footer}
-    >
+    <RegisterTable label="Deleted records" footer={footer}>
       <table className="data-table" style={registerTableStyle("recycle")}>
         <caption className="sr-only">Deleted records</caption>
         <RegisterColumns kind="recycle" />
@@ -580,6 +576,7 @@ export function RecycleBinPage() {
               loading={!query.data && !loadError}
               error={Boolean(loadError && !query.data)}
               title="Deleted records"
+              criteriaKey={viewKey}
               count={query.data ? (summary?.count ?? rows.length) : undefined}
               total={query.data ? summary?.total : undefined}
               search={search}

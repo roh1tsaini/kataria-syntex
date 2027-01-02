@@ -101,7 +101,7 @@ function TableList<T extends Row>({
   const items = table.getVirtualItems();
   const colSpan = registerColumnCount(kind);
   return (
-    <RegisterTable label={label} criteriaKey={windowKey} footer={footer}>
+    <RegisterTable label={label} footer={footer}>
       <table className="data-table" style={registerTableStyle(kind)}>
         <RegisterColumns kind={kind} />
         <thead>

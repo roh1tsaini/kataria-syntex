@@ -176,19 +176,23 @@ test("browser Back returns through the task and Forward reopens it", async ({
   ).toBeVisible();
   // Wait for a real record, not an equally sized register-loading row.
   const scroll = page.locator(SCROLL_CONTAINER).first();
-  await scroll.evaluate((element) => {
+  // Nobody presses a row in the same frame as the scroll, so the page gets the
+  // frames in which it notes its new place.
+  const savedScroll = await scroll.evaluate(async (element) => {
     element.scrollTop = 180;
+    for (let frame = 0; frame < 3; frame += 1)
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    return element.scrollTop;
   });
-  const savedScroll = await scroll.evaluate((element) => element.scrollTop);
   expect(savedScroll).toBeGreaterThan(100);
 
-  // A visible row action keeps the scrolled context. Clicking the offscreen
-  // header action would first scroll it into view, legitimately saving zero.
+  // A row in plain view keeps the scrolled context. One that lies under the
+  // pinned chips would first be scrolled into view, legitimately saving zero.
   await page
     .locator(
       ".data-table tbody tr[data-index], .receipt-card:not(.register-loading-card)",
     )
-    .nth(wide ? 3 : 1)
+    .nth(3)
     .getByRole("button", { name: /^Details for / })
     .click();
   const detail = orderDetail(page);
@@ -322,13 +326,13 @@ test("Settings follows section history and keyboard access at each width", async
       }),
     ).toBeFocused();
     await expect(dialog).toBeInViewport({ ratio: 1 });
-    // Five section links: Account, Connected devices, Appearance, Controls,
-    // Updates.
+    // Orders, Challans, Account, Connected devices, AI connections,
+    // Appearance, Controls and Updates.
     await expect(
       dialog
         .getByRole("navigation", { name: "Settings sections" })
         .getByRole("link"),
-    ).toHaveCount(6);
+    ).toHaveCount(8);
     // The wide rail now carries its own search field above the section links.
     await expect(
       dialog.getByRole("searchbox", { name: "Search settings" }),
@@ -357,36 +361,41 @@ test("Settings follows section history and keyboard access at each width", async
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // The phone index groups its links under two category headings, each in
-  // its own card: Account and App.
+  // The phone index groups its links under three headings, each in its own
+  // card.
   const nav = page.locator(".settings-page-navigation");
   await expect(nav).toBeVisible();
   await expect(nav.locator(".settings-group-title")).toHaveText([
+    "Business",
     "Account",
     "App",
   ]);
-  await expect(nav.locator(".settings-group")).toHaveCount(2);
-  await expect(nav.locator(".settings-list")).toHaveCount(2);
+  await expect(nav.locator(".settings-group")).toHaveCount(3);
+  await expect(nav.locator(".settings-list")).toHaveCount(3);
 
   // Account files Account and Connected devices, and App files Appearance,
   // Controls and Updates. Phone rows are
   // single-line: icon, heading and chevron only, so each link's accessible
   // name is exactly its heading.
   const groups = nav.locator(".settings-group");
+  await expect(groups.nth(0).getByRole("link")).toHaveText([
+    "Orders",
+    "Challans",
+  ]);
   await expect(
-    groups.nth(0).getByRole("link", { name: "Account", exact: true }),
+    groups.nth(1).getByRole("link", { name: "Account", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(0).getByRole("link", { name: "Connected devices", exact: true }),
+    groups.nth(1).getByRole("link", { name: "Connected devices", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(1).getByRole("link", { name: "Appearance", exact: true }),
+    groups.nth(2).getByRole("link", { name: "Appearance", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(1).getByRole("link", { name: "Controls", exact: true }),
+    groups.nth(2).getByRole("link", { name: "Controls", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(1).getByRole("link", { name: "Updates", exact: true }),
+    groups.nth(2).getByRole("link", { name: "Updates", exact: true }),
   ).toBeVisible();
 
   await expect(
@@ -472,20 +481,25 @@ test("wide Settings groups the rail into categories under a Settings / Section h
   ).toBeVisible();
   await expect(dialog.locator("h1")).toHaveCount(1);
 
-  // The rail groups its section links under two quiet category labels.
+  // The rail groups its section links under three quiet category labels.
   const rail = dialog.getByRole("navigation", { name: "Settings sections" });
   const groups = rail.locator(".settings-nav-group");
-  await expect(groups).toHaveCount(2);
+  await expect(groups).toHaveCount(3);
   await expect(rail.locator(".settings-nav-category")).toHaveText([
+    "Business",
     "Account",
     "App",
   ]);
   await expect(groups.nth(0).getByRole("link")).toHaveText([
+    "Orders",
+    "Challans",
+  ]);
+  await expect(groups.nth(1).getByRole("link")).toHaveText([
     "Account",
     "Connected devices",
     "AI connections",
   ]);
-  await expect(groups.nth(1).getByRole("link")).toHaveText([
+  await expect(groups.nth(2).getByRole("link")).toHaveText([
     "Appearance",
     "Controls",
     "Updates",
@@ -493,7 +507,7 @@ test("wide Settings groups the rail into categories under a Settings / Section h
 
   // Following a rail link moves the breadcrumb section with the pane.
   await groups
-    .nth(0)
+    .nth(1)
     .getByRole("link", { name: "Account", exact: true })
     .click();
   await expect(page).toHaveURL(/section=account/);
@@ -572,7 +586,7 @@ test("wide Settings search filters parts with their section and jumps to the mat
   await page.keyboard.press("Escape");
   await expect(search).toHaveValue("");
   await expect(hits).toHaveCount(0);
-  await expect(dialog.locator(".settings-nav-group")).toHaveCount(2);
+  await expect(dialog.locator(".settings-nav-group")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });
@@ -797,14 +811,10 @@ test("phone bottom controls follow the page in keyboard order", async ({
   ).toBe(true);
 
   // The two floating hosts follow the page column, so Tab reaches the
-  // register's Filter / Sort circle, the page settings, then the floating action.
+  // register's Filter / Sort circle, then the floating action.
   await page.keyboard.press("Tab");
   await expect(
     page.locator(".mobile-filter-action-host .mobile-filter-circle"),
-  ).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Order settings", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(

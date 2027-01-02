@@ -130,6 +130,7 @@ test("eager boot modules import @kataria-syntex/shared subpaths only and keep he
 });
 
 // An Intl formatter built inside a function is rebuilt for every row painted.
+// `once` (packages/shared/src/once.ts) builds it on first use and keeps it.
 test("Intl formatters are built once, at module scope", () => {
   const packages = [
     "../../packages/shared/src",
@@ -142,7 +143,9 @@ test("Intl formatters are built once, at module scope", () => {
       expect(
         source.slice(0, match.index),
         `${file} builds an Intl formatter outside a module constant`,
-      ).toMatch(/(?:^|\n)(?:export )?const [\w$]+(?:: [^=]+)? =\s*$/);
+      ).toMatch(
+        /(?:^|\n)(?:export )?const [\w$]+(?:: [^=]+)? =\s*(?:once\(\s*\(\) =>\s*)?$/,
+      );
     }
   }
   expect(formatters).toBeGreaterThan(0);

@@ -48,6 +48,12 @@
     );
   }
 
+  .home-board-layout > .home-section {
+    flex: 1 1 0%;
+    min-height: 0;
+    gap: var(--space-section);
+  }
+
   .home-board-layout .process-overview {
     display: flex;
     flex: 1 1 0%;
@@ -409,9 +415,9 @@
 .board-card-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
   flex: none;
-  margin-inline-start: auto;
+  /* The dots stand in the corner; their room takes none from the words. */
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0 auto;
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 

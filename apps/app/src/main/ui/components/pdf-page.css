@@ -14,6 +14,18 @@
   padding: var(--space-2) var(--gutter);
   border-bottom: var(--border-w) solid var(--border);
 }
+/* The strip's own room keeps the chips' focus rings whole. */
+.pdf-page-switch > .section-chips {
+  margin-block: calc(-1 * var(--focus-room));
+}
+/* Room for the longest choice, so the buttons beside it stand still. */
+.pdf-page-select {
+  position: relative;
+  width: calc(12.5rem * var(--text-scale));
+}
+.pdf-page-select .ui-select-value {
+  white-space: nowrap;
+}
 .pdf-page-pane {
   position: relative;
   min-height: 0;
@@ -72,6 +84,12 @@
     .work-page-heading[data-work-page-actions="true"]::after {
     inset-inline: 0;
   }
+  /* What has no room is folded or in the menu already (`useHeadingRoom`). */
+  .work-page[data-work-frame="paper"]
+    .work-page-heading[data-work-page-actions="true"]
+    .page-header-action {
+    max-inline-size: 100%;
+  }
   .work-page[data-work-frame="paper"] .work-page-body {
     min-height: 0;
     flex: 1 1 auto;
@@ -80,7 +98,9 @@
   .work-page[data-work-frame="paper"] .pdf-page {
     margin-inline: calc(-1 * var(--gutter));
   }
-  .work-page[data-work-frame="paper"] .work-page-actions > .segmented-choice {
+  .work-page[data-work-frame="paper"]
+    .work-page-actions
+    > :is(.segmented-choice, .pdf-page-select) {
     flex: none;
     margin-inline-end: var(--space-2);
   }

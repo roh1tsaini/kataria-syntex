@@ -38,7 +38,10 @@ async function measureLine(page: Page) {
       ),
     ].filter((element) => element.getBoundingClientRect().height > 0);
     const owner = line.closest(".register-tools") ?? line;
-    const next = owner.nextElementSibling?.getBoundingClientRect();
+    // The cap only draws the card's edge over a pinned heading row.
+    const next = owner.parentElement
+      ?.querySelector(".register-tools ~ :not(.register-cap)")
+      ?.getBoundingClientRect();
     return {
       lines: lines.length,
       height: line.clientHeight,

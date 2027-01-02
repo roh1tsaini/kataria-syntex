@@ -54,6 +54,18 @@ function readActive(id: string): string | null {
   }
 }
 
+/**
+ * The company this account had open last, while the list that confirms it is
+ * still on its way. Good for reading ahead only: a page shows nothing of it
+ * before `load` has found it in the list.
+ */
+export function expectedCompanyId(): string | null {
+  const { activeCompanyId, companiesLoaded } = useMasters.getState();
+  const uid = accountId();
+  if (activeCompanyId || companiesLoaded || !uid) return activeCompanyId;
+  return readActive(uid);
+}
+
 /** Accounts that currently hold a stored choice, so a reset can clear them. */
 function ownedAccounts(): string[] {
   try {
@@ -104,9 +116,9 @@ const activeCompanyListeners = new Set<(companyId: string) => void>();
 
 /**
  * Runs `listener` with the active company each time a load resolves one over
- * no company at all. Boot seeds the landing route before companies arrive, so
- * a company-scoped register answers nothing there; this is that second pass,
- * and it never guesses a company from stored state. Returns the unsubscribe.
+ * no company at all. Boot seeds the landing route before companies arrive, for
+ * the company that was open last; this is the second pass, for a device that
+ * has none stored or whose company is gone. Returns the unsubscribe.
  */
 export function onActiveCompanyReady(
   listener: (companyId: string) => void,

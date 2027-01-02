@@ -1,8 +1,9 @@
-/** The settings one challan prints with: in a window from Challan settings, and
- *  in a small popup the first time a fixed challan is made. */
+/** The settings one challan prints with: their form state and save, which
+ *  Settings shares, and the small popup that asks for them the first time a
+ *  fixed challan is made. */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
-  MAX_CHALLAN_TYPE_NAME_LENGTH,
   formatOperationNumber,
   type ChallanTypeSetting,
 } from "@kataria-syntex/shared/challan-core";
@@ -13,8 +14,8 @@ import { useChallanTypes } from "@/lib/challan-types";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { useSettingsDraft } from "@/ui/hooks/use-settings-draft";
 import { todayIso } from "@/ui/lib/date-iso";
-import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { LoadingButton } from "./loading-button";
 import {
@@ -33,55 +34,69 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { Field, FieldLabel } from "./ui/field";
-import { Input } from "./ui/input";
 import { focusFirstInvalid } from "./ui/row-sheet";
 import { Textarea } from "./ui/textarea";
 
 type Draft = { name: string; terms: string } & NumberingDraft;
+export const TERMS_PLACEHOLDER = "Printed at the bottom of the challan";
+
+type DraftErrors = { name?: string; nextNumber?: string };
+
+const draftOf = (type: ChallanTypeSetting | null): Draft => ({
+  name: type?.name ?? "",
+  prefix: type?.prefix ?? "",
+  suffix: type?.suffix ?? "",
+  nextNumber: String(type?.nextNumber ?? 1),
+  resetOnFinancialYear: type?.resetOnFinancialYear ?? false,
+  terms: type?.terms ?? "",
+});
 
 /**
- * The form and its save. `type` is null for a new custom challan, and not
- * `ready` for a fixed one being set up. `onSaved` runs once the list has it,
- * with null when someone else set it up first and theirs stands.
+ * One challan's settings and their save. `type` is null for a new custom
+ * challan, and not `ready` for a fixed one being set up. `onSaved` runs once
+ * the list has it, with null when someone else set it up first and theirs
+ * stands.
  */
 export function useChallanSettings({
   companyId,
   type,
+  fieldErrors = false,
   onSaved,
 }: {
   companyId: string;
   type: ChallanTypeSetting | null;
+  /** The form says each problem under its field, so no notice repeats it. */
+  fieldErrors?: boolean;
   onSaved?: (name: string | null) => void;
 }) {
-  const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const typesQuery = useChallanTypes(companyId, todayIso());
-  const custom = !type || type.challanType === "custom";
   const [first] = useState(!type?.ready);
-  const [initial] = useState<Draft>(() => ({
-    name: type?.name ?? "",
-    prefix: type?.prefix ?? "",
-    suffix: type?.suffix ?? "",
-    nextNumber: String(type?.nextNumber ?? 1),
-    resetOnFinancialYear: type?.resetOnFinancialYear ?? false,
-    terms: type?.terms ?? "",
-  }));
-  const [draft, setDraft] = useState(initial);
-  const [errors, setErrors] = useState<{ name?: string; nextNumber?: string }>(
-    {},
-  );
   const [saving, setSaving] = useState(false);
+  const { initial, draft, dirty, change, reset, settle } = useSettingsDraft(
+    draftOf(type),
+    saving,
+  );
+  const [errors, setErrors] = useState<DraftErrors>({});
   usePendingSaveGuard(saving);
   useEnterToNext(formRef);
   const set = (patch: Partial<Draft>) => {
-    setDraft((current) => ({ ...current, ...patch }));
+    change(patch);
     setErrors((current) => ({
       ...current,
       ...Object.fromEntries(Object.keys(patch).map((key) => [key, undefined])),
     }));
   };
+  const refuse = (found: DraftErrors) => {
+    // The fields open again and the refused one is marked before it is focused.
+    flushSync(() => {
+      setSaving(false);
+      setErrors(found);
+    });
+    if (!fieldErrors) notifyFormErrors(Object.values(found));
+    focusFirstInvalid(formRef.current);
+  };
 
-  const next = readNextNumber(draft.nextNumber);
   // Two challans may share a prefix, but the person should know what it means.
   const twin = useMemo(
     () =>
@@ -95,18 +110,28 @@ export function useChallanSettings({
     [draft.prefix, draft.suffix, type?.id, typesQuery.data],
   );
 
+  const finish = async (name: string | null) => {
+    await invalidateFlowQueries(companyId);
+    // The form holds nothing more before its owner leaves it.
+    flushSync(() => {
+      settle();
+      setSaving(false);
+    });
+    onSaved?.(name);
+  };
+
   const submit = async () => {
     if (saving) return;
     const name = draft.name.trim();
-    const found = {
-      name: name ? undefined : "Enter a name.",
-      nextNumber: next ? undefined : NEXT_NUMBER_ERROR,
-    };
-    setErrors(found);
-    if (notifyFormErrors(Object.values(found))) {
-      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+    const next = readNextNumber(draft.nextNumber);
+    if (!name || !next) {
+      refuse({
+        name: name ? undefined : "Enter a name.",
+        nextNumber: next ? undefined : NEXT_NUMBER_ERROR,
+      });
       return;
     }
+    notifyFormErrors(null);
     setSaving(true);
     try {
       await saveChallanType(
@@ -124,90 +149,41 @@ export function useChallanSettings({
         type?.id ?? null,
         first,
       );
-      await invalidateFlowQueries(companyId);
-      onSaved?.(name);
+      await finish(name);
     } catch (error) {
-      notifyFormErrors(
-        friendlyError(error, "Could not save the challan settings."),
-      );
-      const code = error instanceof ApiError ? error.code : null;
-      if (code === "challan_type_taken")
-        setErrors({ name: friendlyError(error) });
-      if (code === "challan_type_ready") {
-        await invalidateFlowQueries(companyId);
-        onSaved?.(null);
-      }
-    } finally {
       setSaving(false);
+      const code = error instanceof ApiError ? error.code : null;
+      const message = friendlyError(
+        error,
+        "Could not save the challan settings.",
+      );
+      if (code === "challan_type_taken") refuse({ name: message });
+      else if (code === "challan_number_used") refuse({ nextNumber: message });
+      else notifyFormErrors(message);
+      if (code === "challan_type_ready") await finish(null);
     }
   };
 
-  const form = (
-    <form
-      ref={formRef}
-      id={`${id}-form`}
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void submit();
-      }}
-    >
-      <fieldset disabled={saving} className="work-page-form">
-        {custom && (
-          <Field data-invalid={Boolean(errors.name) || undefined}>
-            <FieldLabel htmlFor={`${id}-name`} required>
-              Name
-            </FieldLabel>
-            <Input
-              id={`${id}-name`}
-              value={draft.name}
-              maxLength={MAX_CHALLAN_TYPE_NAME_LENGTH}
-              placeholder="Printed at the top of the challan"
-              autoComplete="off"
-              required
-              aria-invalid={Boolean(errors.name) || undefined}
-              onChange={(event) => set({ name: event.target.value })}
-            />
-          </Field>
-        )}
-        <div className="challan-type-section">
-          <NumberingFields
-            value={draft}
-            nextLabel={first ? "Start from" : "Next number"}
-            previewLabel={first ? "First number" : "Prints as"}
-            error={errors.nextNumber}
-            onChange={set}
-          />
-          {twin && (
-            <p className="challan-type-hint">
-              {twin.name} is numbered the same way, so both can print the same
-              number.
-            </p>
-          )}
-        </div>
-        <Field>
-          <FieldLabel htmlFor={`${id}-terms`}>Terms</FieldLabel>
-          <Textarea
-            id={`${id}-terms`}
-            value={draft.terms}
-            rows={custom ? 4 : 3}
-            maxLength={4000}
-            placeholder="Printed at the bottom of the challan"
-            onChange={(event) => set({ terms: event.target.value })}
-          />
-        </Field>
-      </fieldset>
-    </form>
-  );
   return {
-    form,
-    formId: `${id}-form`,
+    formRef,
+    draft,
+    errors,
+    set,
+    twin,
     first,
     saving,
-    dirty: isSnapshotDirty([initial], [draft]),
+    dirty,
+    reset: () => {
+      reset();
+      setErrors({});
+    },
+    submit,
   };
 }
+
+/** Said while two challans can print the same number. */
+export const twinHint = (name: string) =>
+  `${name} is numbered the same way, so both can print the same number.`;
 
 /**
  * Asks a fixed challan's settings the first time one is made. It goes away by
@@ -223,7 +199,10 @@ export function ChallanSetupDialog({
   type: ChallanTypeSetting;
   onCancel: () => void;
 }) {
-  const { form, formId, saving } = useChallanSettings({ companyId, type });
+  const id = useId();
+  const formId = `${id}-form`;
+  const { formRef, draft, errors, set, twin, saving, submit } =
+    useChallanSettings({ companyId, type });
   return (
     <Dialog
       open
@@ -239,10 +218,45 @@ export function ChallanSetupDialog({
         <DialogHeader>
           <DialogTitle>{type.name}</DialogTitle>
           <DialogDescription>
-            Asked once. Change it later in Challan settings.
+            Asked once. Change it later in Settings.
           </DialogDescription>
         </DialogHeader>
-        <div className="challan-setup-body ring-room">{form}</div>
+        <div className="challan-setup-body ring-room">
+          <form
+            ref={formRef}
+            id={formId}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              void submit();
+            }}
+          >
+            <fieldset disabled={saving} className="work-page-form">
+              <div className="challan-type-section">
+                <NumberingFields
+                  value={draft}
+                  error={errors.nextNumber}
+                  onChange={set}
+                />
+                {twin && (
+                  <p className="challan-type-hint">{twinHint(twin.name)}</p>
+                )}
+              </div>
+              <Field>
+                <FieldLabel htmlFor={`${id}-terms`}>Terms</FieldLabel>
+                <Textarea
+                  id={`${id}-terms`}
+                  value={draft.terms}
+                  rows={3}
+                  maxLength={4000}
+                  placeholder={TERMS_PLACEHOLDER}
+                  onChange={(event) => set({ terms: event.target.value })}
+                />
+              </Field>
+            </fieldset>
+          </form>
+        </div>
         <DialogFooter className="ui-responsive-footer">
           <Button
             type="button"

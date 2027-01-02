@@ -3,8 +3,11 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
-import { changeOrderStatus } from "@/lib/business-api";
-import { orderStatusLabel, undoOrderStatus } from "@/lib/order-details-helpers";
+import {
+  changeOrderStatus,
+  orderStatusLabel,
+  undoOrderStatus,
+} from "@/lib/order-details-helpers";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { toast } from "@/ui/components/toast";
 import { orderPendingKg, orderPendingWarning } from "@/ui/lib/order-status";

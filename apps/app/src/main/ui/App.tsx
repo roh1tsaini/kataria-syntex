@@ -11,12 +11,12 @@ import {
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { SECTIONS, firstWorkPath } from "@/ui/components/nav-config";
-import { useMasters } from "@/store/masters";
+import { expectedCompanyId, useMasters } from "@/store/masters";
 import { canEdit } from "@kataria-syntex/shared/access";
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import { todayIso } from "@/ui/lib/date-iso";
 import { lazyRoute } from "@/lib/lazy-route";
-import { startWarming } from "@/lib/warm-code";
+import { quietMoment, startWarming, watchInput } from "@/lib/warm-code";
 import { NoAccessPage } from "@/ui/pages/no-access";
 import { NotFoundPage } from "@/ui/pages/not-found";
 import { phoneLayoutNow } from "@/ui/hooks/use-form-factor";
@@ -151,13 +151,13 @@ function seedRouteQuery(href: string, account: string) {
   const [pathname = "", search = ""] = href.split(/[?#]/);
   const key = routeKey(pathname);
   const params = new URLSearchParams(search);
-  const company = useMasters.getState().activeCompanyId;
+  const company = expectedCompanyId();
   // The chunk load is async: an account switch or company change in between
   // wipes the cache, and a stale prefetch must never write into the new one.
   const stillCurrent = () =>
     registerAccountKey(useAuth.getState().user) === account;
   const companyCurrent = () =>
-    stillCurrent() && useMasters.getState().activeCompanyId === company;
+    stillCurrent() && expectedCompanyId() === company;
   switch (key) {
     case "/":
       // Prefetch Home's three urgent order-row lanes directly. They are
@@ -413,6 +413,30 @@ export function prefetchRouteData(href: string): void {
 
 const WARM_START_MS = 600;
 const WARM_STEP_MS = 120;
+/** A page that never settles, such as one waiting offline, stops holding the
+ *  others back after this long. */
+const WARM_WAIT_MS = 8_000;
+
+/** Resolves when nothing is being read, or at the latest after `WARM_WAIT_MS`. */
+function readsSettled(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const cache = appQueryClient.getQueryCache();
+    const done = () => {
+      window.clearTimeout(limit);
+      unsubscribe();
+      resolve();
+    };
+    const limit = window.setTimeout(done, WARM_WAIT_MS);
+    const unsubscribe = cache.subscribe(() => {
+      if (appQueryClient.isFetching() === 0) done();
+    });
+    signal.addEventListener("abort", done, { once: true });
+    if (appQueryClient.isFetching() === 0) done();
+  });
+}
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 /**
  * Loads every page this person may open, one at a time, once the page on
@@ -429,25 +453,39 @@ function useWarmWorkspace() {
       navigator as Navigator & { connection?: { saveData?: boolean } }
     ).connection;
     if (connection?.saveData) return;
-    // The loading frames of forms and records come first: a press on one before
-    // its page is here would have nothing to show.
-    void TaskSkeleton.preload().catch(() => undefined);
     const paths = [...NAV_ITEMS_BY_PATH.keys()].filter(
       (path) =>
         (path !== "/downloads" || isPlainBrowser()) && canOpenPath(user, path),
     );
-    let timer = window.setTimeout(function step() {
-      const path = paths.shift();
-      if (!path) {
-        // Every page is here: now the popups they open.
-        void startWarming();
-        return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const stopWatching = watchInput();
+    void (async () => {
+      // The page on screen first: on a slow line every other file would only
+      // take room from the ones it is still waiting for.
+      await Promise.all([
+        AppShell.preload(),
+        routePreloaders[routeKey(window.location.pathname)]?.(),
+      ]).catch(() => undefined);
+      if (signal.aborted) return;
+      // The loading frames of forms and records come next: a press on one
+      // before its page is here would have nothing to show.
+      void TaskSkeleton.preload().catch(() => undefined);
+      await pause(WARM_START_MS);
+      await readsSettled(signal);
+      for (const path of paths) {
+        await quietMoment();
+        if (signal.aborted) return;
+        // One page at a time, so a press never waits behind several.
+        prefetchRoute(path);
+        prefetchRouteData(path);
+        await routePreloaders[path]?.().catch(() => undefined);
+        await pause(WARM_STEP_MS);
       }
-      prefetchRoute(path);
-      prefetchRouteData(path);
-      timer = window.setTimeout(step, WARM_STEP_MS);
-    }, WARM_START_MS);
-    return () => window.clearTimeout(timer);
+      // Every page is here: now the popups they open.
+      if (!signal.aborted) await startWarming();
+    })().finally(stopWatching);
+    return () => controller.abort();
   }, [status, user, company]);
 }
 

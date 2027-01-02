@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures/app";
+import { expect, test, pickRowAction } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 
 const COMPANY = "test-company";
@@ -310,7 +310,7 @@ test("returns: one-tap mark returned with undo and add count editing same return
     .first();
 
   // One-tap Mark returned saves IMMEDIATELY (no dialog)
-  await lot501.getByRole("button", { name: "Mark returned" }).click();
+  await pickRowAction(lot501, "Mark returned");
   await expect(page.locator('[data-slot="dialog-content"]')).toHaveCount(0);
   await expect(
     page.locator(".toast-title").filter({ hasText: "Lot 501 returned" }),
@@ -320,12 +320,10 @@ test("returns: one-tap mark returned with undo and add count editing same return
 
   // Undo toast puts it back at job worker
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(
-    lot501.getByRole("button", { name: "Mark returned" }),
-  ).toBeVisible();
+  await expect(lot501).toBeVisible();
 
   // Mark returned one-tap again, then "Add count" edits that SAME return
-  await lot501.getByRole("button", { name: "Mark returned" }).click();
+  await pickRowAction(lot501, "Mark returned");
   await expect(
     page.locator(".toast-title").filter({ hasText: "Lot 501 returned" }),
   ).toBeVisible();
@@ -917,7 +915,8 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
     .locator("tr, .receipt-card")
     .filter({ hasText: "Lot 704" })
     .first();
+  await pickRowAction(row704, "Assign to order");
   await expect(
-    row704.getByRole("button", { name: "Assign to order" }),
+    page.getByRole("dialog").filter({ hasText: /order/i }).first(),
   ).toBeVisible();
 });

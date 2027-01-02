@@ -175,7 +175,6 @@ test("only choosing a work page from + creates a tab", async ({
     "Recycle bin",
     "Logs",
     "Users",
-    "Download app",
   ]);
   await menu.getByRole("menuitem", { name: "Home", exact: true }).focus();
   await page.keyboard.press("ArrowDown");
@@ -818,6 +817,78 @@ test("hidden dirty tabs block company changes and survive a narrow resize", asyn
   await expect(page).toHaveURL(/\/challans\?task=new/);
   await expect(form.getByLabel("Remarks", { exact: true })).toHaveValue("42");
 });
+
+test("unsaved work in one tab leaves the sidebar and Search free in another", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  await startWork(page);
+  const sidebar = page.getByRole("navigation", { name: "Main navigation" });
+  const go = (name: string) =>
+    sidebar.getByRole("link", { name, exact: true }).click();
+  await go("Challans");
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const form = page.locator(`[data-work-page="challan-form"]`);
+  await form.getByLabel("Remarks", { exact: true }).fill("42");
+  await openTab(page, "Color recipes");
+  await expect(page).toHaveURL(/\/color-recipes$/);
+  await go("Orders");
+  await expect(page).toHaveURL(/\/orders$/);
+  await go("Home");
+  await expect(page).toHaveURL(/\/$/);
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".toast-slot")).toHaveCount(0);
+  await page
+    .getByRole("tablist", { name: "Open work pages" })
+    .getByRole("tab", { name: "New challan", exact: true })
+    .click();
+  await expect(form.getByLabel("Remarks", { exact: true })).toHaveValue("42");
+});
+
+test("a sidebar link leaves a clean page at once and asks about unsaved work", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  await page.goto("/challans");
+  const go = (name: string) =>
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name, exact: true })
+      .click();
+  const create = page.getByRole("button", { name: "New challan", exact: true });
+  const form = page.locator(`[data-work-page="challan-form"]`);
+  const ask = page.getByRole("alertdialog", {
+    name: "Discard unsaved changes?",
+  });
+  await create.click();
+  await expect(form).toBeVisible();
+  await go("Orders");
+  await expect(page).toHaveURL(/\/orders$/);
+  await expect(ask).toHaveCount(0);
+  await expect(page.locator(".toast-slot")).toHaveCount(0);
+
+  await go("Challans");
+  await create.click();
+  const remarks = form.getByLabel("Remarks", { exact: true });
+  await remarks.fill("42");
+  await go("Orders");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(/\/challans\?task=new/);
+  await expect(remarks).toHaveValue("42");
+  await go("Orders");
+  await ask.getByRole("button", { name: "Discard" }).click();
+  await expect(page).toHaveURL(/\/orders$/);
+  await expect(form).toHaveCount(0);
+  // The discarded form leaves no claim behind.
+  await go("Masters");
+  await expect(page).toHaveURL(/\/masters$/);
+  await expect(ask).toHaveCount(0);
+});
+
 test("closing the last default tab replaces its page DOM", async ({
   page,
   isMobile,

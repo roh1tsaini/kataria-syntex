@@ -21,6 +21,7 @@ Open questions, assumptions, planned work and live checks. Confirmed rules live 
 
 - Which fields may a row without a box have, and which other details should print, such as columns?
 - **Printed challan:** Rohit has his own format and will send it. The paper is rebuilt to it, the width for long lot numbers included.
+- **Labels for a row of bags without a number:** such a row gives one label without a carton number, also when it holds several bags. Should it give one for each bag, or none?
 - Statutory challans: fields and number of copies, with Rohit's adviser.
 - **Non-tare deduction note:** what it means, whether it changes a weight, and whether it prints.
 - **Reports:** `Date-Denier`, `Date-Party-Denier` and `Date-Wise`, and what the remarks on a party report mean.
@@ -70,6 +71,7 @@ Chosen without asking. Rohit can change any of them.
 - **Error reports:** capture on the device, a place for the developer to read them, and alerts when something recovers. Setting up their database waits for Rohit.
 - **Masters:** fewer separate reads behind one screen.
 - **Android:** every staff phone runs a recent Android, so move to the next Capacitor version, which needs Android 8, once it is stable.
+- **Printing by an AI app:** Rohit will ask for it later. A server-side caller can already use the print desk ([client.ts](src/server/print/client.ts)); there is no tool for it.
 - **Release floor:** raise `minAppVersion` with the first release that breaks older apps.
 - **R2:** answer known release names only, and refuse a release that would pass the free allowance ([S16](../../SECURITY-REVIEW.md#s16---budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance)).
 
@@ -100,6 +102,7 @@ Android web bundles are signed. The same idea is planned for the desktop install
 - **Sign-in:** browser, PC and phone, blocked and removed people, and 50 people in one office against 30 starts in 15 minutes for one address.
 - **Telegram:** every button in the private chat and the group, who receives which code, refused anonymous posts, confirmations and alerts. A Telegram failure must not touch sign-in or saves.
 - **AI:** connect Claude and add, change, delete and restore one record. Only protocol version 2026-07-28 is spoken.
+- **Printing line:** the first deploy makes its class, a PC stays in the list for a working day, and the dashboard's Durable Object requests and duration against the estimate ([DEPLOY.md](../../DEPLOY.md#printing-line)).
 - **Cost and growth:** Worker time, database use, R2 use and 10 to 20 years of records inside the free allowance, and a snapshot restored once.
 - **Website:** its files, headers and inquiry form on the live address.
 
@@ -107,6 +110,7 @@ Android web bundles are signed. The same idea is planned for the desktop install
 
 - **PC:** an installed app updating itself and staying signed in, printing, and attaching in WhatsApp.
 - **Phone:** installing and updating, permissions, camera and QR, yarn color under factory light, the keyboard on Android 7 to 16 ([Soft keyboard](design.md#soft-keyboard)), pinch zoom, sharing a PDF, and how it feels.
+- **Printing on another PC:** on a real Windows PC with the Brother and one other printer: the list without PDF writers and fax, paper sizes, two-sided and color as the printer has them; an entry added twice with another tray keeps that tray; an A5 challan and A4 labels at their real size by ruler, without a cut edge; A5 on A4; two-sided turning on the right edge; a job from the tray, behind the lock screen, and just after sleep; a PC behind an antivirus that checks secure traffic; and the script's time with a printer that is off.
 - **Paper:** the A5 challan, two on a page, and the A4 report.
 
 ## Website backlog

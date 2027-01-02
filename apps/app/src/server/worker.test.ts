@@ -1,7 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import type { Env } from "./env";
 import { APP_VERSION } from "./lib/app-version";
-import worker from "./worker";
+
+// Only the Workers runtime has this module; tests/api/print-line.test.ts runs
+// the real thing.
+mock.module("cloudflare:workers", () => ({ DurableObject: class {} }));
+const { default: worker } = await import("./worker");
 
 type WorkerFetch = (
   request: Request,

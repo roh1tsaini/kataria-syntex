@@ -52,7 +52,9 @@ test("the paper stands in one place from the loading frame to the print", async 
           ? [box.x, box.y, box.width].map((edge) => Math.round(edge)).join(" ")
           : `no ${selector}`;
       };
-      places.add(`${place(".pdf-sheet")} ${place(".segmented-choice")}`);
+      places.add(
+        `${place(".pdf-sheet")} ${place('[role="group"][aria-label="Show"]')}`,
+      );
       requestAnimationFrame(look);
     };
     look();
@@ -90,6 +92,44 @@ test("zoom steps, Fit page and the way back to the opening view", async ({
   expect((whole?.y ?? 0) + (whole?.height ?? 999)).toBeLessThanOrEqual(
     controls?.y ?? 0,
   );
+});
+
+test("the size someone sets is remembered on the device, for each paper", async ({
+  page,
+}) => {
+  await openPaper(page);
+  const opening = (await percent(page).textContent()) ?? "";
+  await button(page, "Zoom in").click();
+  await button(page, "Zoom in").click();
+  const liked = (await percent(page).textContent()) ?? "";
+  expect(liked).not.toBe(opening);
+
+  await page.reload();
+  await expect(picture(page)).toBeVisible();
+  await expect(percent(page)).toHaveText(liked);
+
+  // A double click looks closer and back, and changes nothing that is kept.
+  const box = await page.locator(".pdf-scroller").boundingBox();
+  if (!box) throw new Error("Missing paper");
+  if (!phoneLayout(page)) {
+    await page.mouse.dblclick(box.x + 40, box.y + box.height / 2);
+    await expect(percent(page)).not.toHaveText(liked);
+    await page.reload();
+    await expect(picture(page)).toBeVisible();
+    await expect(percent(page)).toHaveText(liked);
+  }
+
+  await button(page, "Fit page").click();
+  const whole = (await percent(page).textContent()) ?? "";
+  await page.reload();
+  await expect(picture(page)).toBeVisible();
+  await expect(percent(page)).toHaveText(whole);
+
+  // The percent goes back to the width, for the next time too.
+  await page.locator(".pdf-percent").click();
+  await page.reload();
+  await expect(picture(page)).toBeVisible();
+  await expect(percent(page)).toHaveText(opening);
 });
 
 test("a phone opens on one copy, and only the paper scrolls", async ({
@@ -653,4 +693,250 @@ test("a row sends its paper without opening it", async ({ page }) => {
     .poll(async () => (await handed(page)).shared)
     .toEqual(["Delivery Challan DC1-1.pdf"]);
   await expect(page.locator(".pdf-sheet")).toHaveCount(0);
+});
+
+const PANES = ["Challan", "Branded label", "Non-branded label", "Details"];
+const switchRow = (page: Page) => page.getByRole("group", { name: "Show" });
+const switchSelect = (page: Page) =>
+  page.getByRole("combobox", { name: "Show" });
+
+/** Uses the switch in whichever shape the width gives it. */
+async function showPane(page: Page, name: string) {
+  await expect(switchRow(page).or(switchSelect(page))).toBeVisible();
+  if (await switchSelect(page).isVisible()) {
+    await switchSelect(page).click();
+    await page.getByRole("option", { name, exact: true }).click();
+  } else
+    await switchRow(page).getByRole("button", { name, exact: true }).click();
+}
+/** The paper in front, once its picture is drawn. */
+const front = (page: Page) => page.locator(".pdf-page-paper:not([inert])");
+async function expectSheet(page: Page, title: string, ratio: number) {
+  await expect(front(page).getByRole("region", { name: title })).toBeVisible();
+  await expect(front(page).locator("canvas").first()).toBeVisible();
+  const box = await front(page).locator(".pdf-sheet").first().boundingBox();
+  expect((box?.width ?? 0) / (box?.height ?? 1)).toBeCloseTo(ratio, 2);
+}
+const A4 = 210 / 297;
+const A5 = 210 / 148;
+
+for (const kind of ["delivery", "custom", "job work"] as const)
+  test(`a ${kind} challan prints and shares its labels`, async ({
+    page,
+    sampleApi,
+  }) => {
+    await stubDevice(page, "done");
+    if (kind === "custom")
+      await page.route(/\/api\/challans(\/[0-9a-f-]{36})?\?/, async (route) => {
+        const url = new URL(route.request().url());
+        const answer = (await (
+          await sampleApi.request(`${url.pathname}${url.search}`)
+        ).json()) as { record?: object; records?: object[] };
+        for (const record of [answer.record, ...(answer.records ?? [])])
+          if (record)
+            Object.assign(record, {
+              challanType: "custom",
+              typeName: "Sample dispatch",
+            });
+        await route.fulfill({ json: answer });
+      });
+    let number = "DC1-1";
+    if (kind === "job work") {
+      number = "JW1-1";
+      await page.goto("/challans");
+      await page
+        .getByRole("group", { name: "Challan lists" })
+        .getByRole("button", { name: /^Job Work Delivery Challan\b/ })
+        .click();
+      await page.getByRole("button", { name: /^Details for JW1-1\b/ }).click();
+      await expect(picture(page)).toBeVisible();
+    } else await openPaper(page);
+
+    await expect(switchRow(page).getByRole("button")).toHaveText(PANES);
+    await expect(
+      switchRow(page).getByRole("button", { pressed: true }),
+    ).toHaveText("Challan");
+    for (const [pane, title] of [
+      ["Branded label", `Branded labels ${number}`],
+      ["Non-branded label", `Labels ${number}`],
+    ] as const) {
+      await showPane(page, pane);
+      await expectSheet(page, title, A4);
+      const { shared, opened } = await handed(page);
+      await button(page, "Share").click();
+      await choose(page, "Other apps");
+      await expect
+        .poll(async () => (await handed(page)).shared)
+        .toEqual([...shared, `${title}.pdf`]);
+      await button(page, "Print").click();
+      await expect
+        .poll(async () => (await handed(page)).opened.length)
+        .toBe(opened.length + 1);
+      const saved = page.waitForEvent("download");
+      await button(page, "Share").click();
+      await choose(page, "Save PDF");
+      expect((await saved).suggestedFilename()).toBe(`${title}.pdf`);
+    }
+    await showPane(page, "Details");
+    await expect(front(page)).toHaveCount(0);
+    await showPane(page, "Challan");
+    await expectSheet(
+      page,
+      `${{ delivery: "Delivery Challan", custom: "Sample dispatch", "job work": "Job Work Delivery Challan" }[kind]} ${number}`,
+      A5,
+    );
+  });
+
+test("labels are made when someone reaches for the switch, not before", async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    if (/\/label-[^/]+\.(js|ttf)$/.test(request.url()))
+      asked.push(request.url());
+  });
+  await openPaper(page);
+  await page.waitForTimeout(1500);
+  expect(asked).toEqual([]);
+  await switchRow(page).getByRole("button", { name: "Details" }).focus();
+  await expect.poll(() => asked.length).toBeGreaterThan(5);
+});
+
+test("each paper keeps its own zoom and place, and never leaves a gap", async ({
+  page,
+}) => {
+  await openPaper(page);
+  const shown = front(page).locator(".pdf-percent > span").first();
+  const opening = (await shown.textContent()) ?? "";
+  await page.evaluate(() => {
+    const gaps: string[] = [];
+    Object.assign(window, { __gaps: gaps });
+    const look = () => {
+      const sheet = document.querySelector(
+        ".pdf-page-paper:not([inert]) .pdf-sheet",
+      );
+      const box = sheet?.getBoundingClientRect();
+      if (!box?.width) gaps.push("no sheet");
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await showPane(page, "Branded label");
+  await expectSheet(page, "Branded labels DC1-1", A4);
+  for (let step = 0; step < 3; step += 1) await button(page, "Zoom in").click();
+  await front(page)
+    .locator(".pdf-scroller")
+    .evaluate((node) => node.scrollTo(0, 150));
+  const zoomed = (await shown.textContent()) ?? "";
+  // Both labels are the same paper, so a size set on one is the other's too.
+  await showPane(page, "Non-branded label");
+  await expect(shown).toHaveText(zoomed);
+  await showPane(page, "Challan");
+  await expect(shown).toHaveText(opening);
+  await showPane(page, "Branded label");
+  await expect(shown).toHaveText(zoomed);
+  expect(
+    await front(page)
+      .locator(".pdf-scroller")
+      .evaluate((node) => node.scrollTop),
+  ).toBe(150);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __gaps: string[] }).__gaps,
+    ),
+  ).toEqual([]);
+});
+
+test("three copies are of the challan, also from the labels", async ({
+  page,
+}) => {
+  await stubDevice(page, "none");
+  await openPaper(page);
+  await showPane(page, "Branded label");
+  await expectSheet(page, "Branded labels DC1-1", A4);
+  await button(page, "Print").click();
+  await expect.poll(async () => (await handed(page)).opened.length).toBe(1);
+  await button(page, "More challan actions").click();
+  await choose(page, "Print 3 copies");
+  await expect.poll(async () => (await handed(page)).opened.length).toBe(2);
+  const [labels = 0, copies = 0] = await page.evaluate(() =>
+    (window as unknown as { __papers: Blob[] }).__papers.map(
+      (paper) => paper.size,
+    ),
+  );
+  // The labels carry their letters, the challan does not.
+  expect(labels).toBeGreaterThan(100_000);
+  expect(copies).toBeLessThan(20_000);
+});
+
+test("a narrow heading folds the switch before it drops a button", async ({
+  page,
+}) => {
+  test.skip(phoneLayout(page), "A phone has chips over the paper");
+  for (const [width, folded, share] of [
+    [1440, false, true],
+    [1240, true, true],
+    [1100, true, false],
+    [800, true, false],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await openPaper(page);
+    await expect(switchSelect(page)).toHaveCount(folded ? 1 : 0);
+    await expect(switchRow(page)).toHaveCount(folded ? 0 : 1);
+    const bar = detail(page).locator(".work-page-actions");
+    expect(
+      await bar.evaluate((node) => node.scrollWidth - node.clientWidth),
+      `${width}px`,
+    ).toBe(0);
+    if (share)
+      await expect(
+        page.getByRole("button", { name: /^(Share|Save PDF)$/ }),
+      ).toBeVisible();
+    await showPane(page, "Non-branded label");
+    await expectSheet(page, "Labels DC1-1", A4);
+    await showPane(page, "Details");
+    await expect(detail(page).locator(".record-figures")).toBeVisible();
+  }
+});
+
+test("the phone's choices scroll on one line and bring the chosen one in", async ({
+  page,
+}) => {
+  test.skip(!phoneLayout(page), "A PC has the heading row");
+  await openPaper(page);
+  for (const name of PANES) {
+    const chip = switchRow(page).getByRole("button", { name, exact: true });
+    await chip.click();
+    await expect(chip).toBeInViewport({ ratio: 0.95 });
+    const box = await chip.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+  const tops = await switchRow(page)
+    .getByRole("button")
+    .evaluateAll((chips) =>
+      chips.map((chip) => chip.getBoundingClientRect().y),
+    );
+  expect(new Set(tops).size).toBe(1);
+});
+
+test("a paper is still there after another tab was open", async ({ page }) => {
+  test.skip(phoneLayout(page), "Tabs are on a PC");
+  await openPaper(page);
+  await showPane(page, "Branded label");
+  await expectSheet(page, "Branded labels DC1-1", A4);
+  await page.locator(".work-tab-add:not(:disabled)").click();
+  await page.getByRole("menuitem", { name: "Orders", exact: true }).click();
+  await expect(page).toHaveURL(/\/orders/);
+  await page.waitForTimeout(1500);
+  await page.getByRole("tab", { name: /DC1-1/ }).click();
+  await expectSheet(page, "Branded labels DC1-1", A4);
+  await button(page, "Zoom in").click();
+  await expect
+    .poll(() =>
+      front(page)
+        .locator("canvas")
+        .first()
+        .evaluate((node) => (node as HTMLCanvasElement).width),
+    )
+    .toBeGreaterThan(0);
 });

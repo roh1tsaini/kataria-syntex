@@ -1003,6 +1003,59 @@ test("company details validate, survive a failed save and update the switcher", 
   await expectCompanySwitcher(page, "Kataria Syntex Trading");
 });
 
+test("removing company phone numbers leaves the others in sight", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/masters");
+  await page
+    .getByRole("button", { name: "Kataria Syntex", exact: true })
+    .click();
+  await page
+    .locator('[data-work-page="master-details"]')
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+  const form = page.locator('[data-work-page="master-form"]');
+  const number = (at: number) =>
+    form.getByLabel(`Phone number ${at}`, { exact: true });
+  const add = form.getByRole("button", { name: "Add phone", exact: true });
+  await expect(number(1)).toBeVisible();
+  const rows = form.locator(".master-phone-row");
+  while ((await rows.count()) < 5) await add.click();
+  for (let at = 1; at <= 5; at += 1) await number(at).fill(`987654321${at}`);
+
+  const [first, second] = [
+    await rows.nth(0).boundingBox(),
+    await rows.nth(1).boundingBox(),
+  ];
+  if (!first || !second) throw new Error("A phone number has no place");
+  if (isMobile) expect(second.y).toBeGreaterThan(first.y);
+  else expect(second.y).toBe(first.y);
+
+  // Two in a row without waiting: each takes away its own number.
+  await form.evaluate((element) => {
+    for (const at of [2, 4])
+      element
+        .querySelector<HTMLButtonElement>(
+          `[aria-label="Remove phone number ${at}"]`,
+        )
+        ?.click();
+  });
+  await expect(rows).toHaveCount(3);
+  await expect(number(1)).toHaveValue("98765 43211");
+  await expect(number(2)).toHaveValue("98765 43213");
+  await expect(number(3)).toHaveValue("98765 43215");
+  await form.getByRole("button", { name: "Remove phone number 1" }).click();
+  await expect(rows).toHaveCount(2);
+  await form.getByRole("button", { name: "Remove phone number 2" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(number(1)).toHaveValue("98765 43213");
+  await expect(rows.first()).toHaveCSS("opacity", "1");
+  await add.click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.last()).toHaveCSS("opacity", "1");
+});
+
 test("a party's addresses add, edit, remove and persist as plain text", async ({
   page,
 }) => {

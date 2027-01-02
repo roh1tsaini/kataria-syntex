@@ -1,5 +1,6 @@
 import { object, string } from "zod";
 import type { infer as ZodInfer } from "zod";
+import { once } from "./once";
 
 /** Six-digit lowercase hex color used by the yarn swatch strip. */
 export const SWATCH_HEX_REGEX = /^#[0-9a-f]{6}$/;
@@ -52,10 +53,13 @@ export type ColorRecipeRecord = {
   updatedAt: string;
 };
 
-const colorRecipeCollator = new Intl.Collator("en-IN", {
-  numeric: true,
-  sensitivity: "base",
-});
+const colorRecipeCollator = once(
+  () =>
+    new Intl.Collator("en-IN", {
+      numeric: true,
+      sensitivity: "base",
+    }),
+);
 
 /** The one-line recipe label used in menus and dialogs: "Denier · Color". */
 export function colorRecipeLabel(
@@ -72,8 +76,8 @@ export function sortColorRecipes<
   return [...records].sort(
     (a, b) =>
       sign *
-        (colorRecipeCollator.compare(a.denier, b.denier) ||
-          colorRecipeCollator.compare(a.colorName, b.colorName)) ||
-      colorRecipeCollator.compare(a.id ?? "", b.id ?? ""),
+        (colorRecipeCollator().compare(a.denier, b.denier) ||
+          colorRecipeCollator().compare(a.colorName, b.colorName)) ||
+      colorRecipeCollator().compare(a.id ?? "", b.id ?? ""),
   );
 }

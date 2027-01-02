@@ -53,7 +53,7 @@ async function openOrderAction(page: Page, detail: Locator, name: string) {
   await orderActionItem(page, name).click();
 }
 
-test("orders register navigation, settings gear and New order form", async ({
+test("orders register navigation and New order form", async ({
   page,
   isMobile,
 }) => {
@@ -78,9 +78,10 @@ test("orders register navigation, settings gear and New order form", async ({
   ).toBeVisible();
   await switchToOrdersMode(page);
   await expect(page.getByLabel("Order summary")).toHaveCount(0);
+  // How orders are numbered is in Settings, never behind a gear here.
   await expect(
-    page.getByRole("button", { name: "Order settings", exact: true }),
-  ).toBeVisible();
+    page.locator("#main-content").getByRole("button", { name: /settings/i }),
+  ).toHaveCount(0);
 
   const sections = page.getByRole("group", {
     name: "Order sections",
@@ -182,28 +183,23 @@ test("orders register navigation, settings gear and New order form", async ({
   expect(errors).toEqual([]);
 });
 
-test("order settings gear changes numbering shown in New order", async ({
-  page,
-}) => {
-  await page.goto("/orders");
-  await page
-    .getByRole("button", { name: "Order settings", exact: true })
-    .click();
-  const settings = page.locator('[data-work-page="order-settings"]');
-  await expect(settings).toBeVisible();
+test("Settings changes the numbering shown in New order", async ({ page }) => {
+  await page.goto("/settings?section=orders");
+  const settings = page.locator("[data-settings-dialog], [data-settings-page]");
   await settings.getByLabel("Prefix", { exact: true }).fill("SO");
   await settings.getByLabel("Next number", { exact: true }).fill("10");
   await settings.getByLabel("Suffix", { exact: true }).fill("/26");
   await expect(settings).toContainText("SO-10/26");
-  await settings
-    .getByRole("button", { name: "Save changes", exact: true })
-    .click();
-  await expect(settings).toBeHidden();
+  await settings.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.locator(".toast-slot", { hasText: "Next order is SO-10/26" }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "New order", exact: true }).click();
+  await expect(
+    settings.getByRole("button", { name: "Save", exact: true }),
+  ).toHaveCount(0);
+
+  await page.goto("/orders?task=new");
   const form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
   await expect(form.getByRole("heading").first()).toContainText("SO-10/26");
@@ -514,15 +510,6 @@ test("an order without a quantity is sent, returned and delivered, and the chall
     .click();
   await expect(challan).toHaveCount(0);
   expect((await read()).order.status).toBe("completed");
-});
-
-test("Home shows Not sent column with Send links", async ({ page }) => {
-  await page.goto("/");
-  const toSend = page.getByRole("region", { name: "Not sent" });
-  await expect(toSend).toBeVisible();
-  await expect(
-    toSend.getByRole("link", { name: "Send" }).first(),
-  ).toHaveAttribute("href", /\/challans\?task=new&type=job_work&rows=/);
 });
 
 test("uncertain save of three orders resolves without another post", async ({

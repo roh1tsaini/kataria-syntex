@@ -4,7 +4,8 @@ import { PdfActions } from "@/ui/components/pdf-actions";
 import {
   PaperEdges,
   useEscapeBack,
-  useHeadingActions,
+  useHeadingRoom,
+  type SwitchPlace,
 } from "@/ui/components/pdf-page-parts";
 import { PdfViewer } from "@/ui/components/pdf-viewer";
 import { WorkLayerFrame } from "@/ui/components/work-layer-skeleton";
@@ -32,11 +33,11 @@ export function PdfPageSkeleton({
   shareTargets: readonly PdfShareTarget[];
   more?: ReactNode;
   primary?: ReactNode;
-  switcher?: ReactNode;
+  switcher?: (place: SwitchPlace) => ReactNode;
 }) {
   const wide = useWideLayout();
   const pageRef = useRef<HTMLDivElement>(null);
-  const inRow = useHeadingActions(pageRef);
+  const { inRow, switchPlace } = useHeadingRoom(pageRef);
   useEscapeBack(pageRef, onBack);
   return (
     <WorkLayerFrame
@@ -47,7 +48,7 @@ export function PdfPageSkeleton({
       onBack={onBack}
       actions={
         <>
-          {wide && switcher}
+          {wide && switcher?.(switchPlace)}
           {more}
           <PdfActions
             file={null}
@@ -63,7 +64,9 @@ export function PdfPageSkeleton({
     >
       <div ref={pageRef} className="pdf-page" data-pane="paper">
         <PaperEdges />
-        {!wide && switcher && <div className="pdf-page-switch">{switcher}</div>}
+        {!wide && switcher && (
+          <div className="pdf-page-switch">{switcher(switchPlace)}</div>
+        )}
         <div className="pdf-page-pane">
           <div className="pdf-page-paper">
             <PdfViewer

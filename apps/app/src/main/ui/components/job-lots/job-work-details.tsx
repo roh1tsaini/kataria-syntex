@@ -37,11 +37,7 @@ import {
   invalidateFlowQueries,
   jobWorkRecordDetailQuery,
 } from "@/lib/job-work-flow-queries";
-import {
-  challanPaper,
-  printPaper,
-  type PaperRecord,
-} from "@/lib/challan-paper";
+import type { PaperRecord } from "@/lib/challan-paper";
 import { registerAccountKey } from "@/lib/query";
 import { ChallanPaperPage } from "@/ui/components/challan-paper-page";
 import { useConfirm } from "@/ui/components/confirm-dialog";
@@ -73,20 +69,22 @@ import {
   JobWorkDetailsSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
+import { usePrintChoice } from "@/ui/hooks/use-print-choice";
 import { useAccess } from "@/ui/hooks/use-access";
 import {
   computeBoxMetrics,
   sumBoxMetrics,
   type BoxMetrics,
 } from "@/ui/lib/weight-field";
-import { AssignLotDialog } from "./assign-lot-dialog";
+import { LazyAssignLotDialog } from "./lazy-assign-lot-dialog";
 import {
   jobWorkName,
   lotLabel,
   lotStateBadge,
   lotTitleText,
 } from "./job-work-format";
-import { ReturnSheet, useMarkReturned } from "./return-sheet";
+import { LazyReturnSheet } from "../order-board/lazy-return-sheet";
+import { useMarkReturned } from "./use-mark-returned";
 import "./job-lots.css";
 
 /** A box with nothing weighed and nothing to deduct has no tare to show. */
@@ -207,6 +205,7 @@ export function JobWorkDetails({
   });
 
   const { confirm, dialog: confirmDialog } = useConfirm();
+  const { print, dialog: printDialog } = usePrintChoice();
   const oneTapReturn = useMarkReturned(companyId);
   const [returnLotIds, setReturnLotIds] = useState<string[] | null>(null);
   const [assignLot, setAssignLot] = useState<JobWorkLotStateRecord | null>(
@@ -296,8 +295,9 @@ export function JobWorkDetails({
   };
 
   const handlePrint = (triplicate = false) => {
-    void printPaper(() =>
-      challanPaper({ kind: "job_work", ...record }, { triplicate }),
+    print(
+      { kind: "job_work", ...record },
+      triplicate ? "challan_3" : "challan",
     );
   };
 
@@ -774,21 +774,21 @@ export function JobWorkDetails({
     <>
       {oneTapReturn.sheet}
       {returnLotIds && (
-        <ReturnSheet
+        <LazyReturnSheet
           companyId={companyId}
           lotIds={returnLotIds}
           onClose={() => setReturnLotIds(null)}
         />
       )}
       {assignLot && (
-        <AssignLotDialog
+        <LazyAssignLotDialog
           companyId={companyId}
           lot={assignLot}
           onClose={() => setAssignLot(null)}
         />
       )}
       {editingReturn && (
-        <ReturnSheet
+        <LazyReturnSheet
           companyId={companyId}
           lotIds={[editingReturn.lotId]}
           editReturnId={editingReturn.returnId}
@@ -796,6 +796,7 @@ export function JobWorkDetails({
         />
       )}
       {confirmDialog}
+      {printDialog}
     </>
   );
 

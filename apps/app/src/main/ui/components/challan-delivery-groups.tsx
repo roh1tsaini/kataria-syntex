@@ -266,30 +266,6 @@ export function groupChallanRows(
   return [...groups.values()];
 }
 
-/** How many orders completed by the saved challan reopen on save. */
-export function reopenCountForEdit(
-  originalFinishOrderIds: readonly string[],
-  finishOrderIds: readonly string[],
-): number {
-  return originalFinishOrderIds.filter((id) => !finishOrderIds.includes(id))
-    .length;
-}
-
-export function reopenWarningText(
-  count: number,
-  mode: "edit" | "delete",
-): string {
-  const rowWord = count === 1 ? "order" : "orders";
-  if (mode === "delete") {
-    return count === 1
-      ? "The entry moves to the Recycle bin. 1 order completed by this challan will be reopened."
-      : `The entry moves to the Recycle bin. ${fmtInt(count)} orders completed by this challan will be reopened.`;
-  }
-  return count === 1
-    ? "Saving will reopen 1 order that this challan completed."
-    : `Saving will reopen ${fmtInt(count)} ${rowWord} that this challan completed.`;
-}
-
 function lotOptionLabel(lot: JobWorkLotStateRecord): string {
   const base = lot.lotNo ? `Lot ${lot.lotNo}` : "Lot";
   if (!lot.counted) return `${base} · uncounted`;
@@ -653,17 +629,6 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard(
     />
   );
 });
-
-/** Small helper to format saved lot summary for the register list. */
-export function registerLotSummary(rows: readonly { lotNo: string }[]): string {
-  const lots = [
-    ...new Set(rows.map((row) => row.lotNo.trim()).filter(Boolean)),
-  ];
-  if (lots.length === 1) return `Lot ${lots[0]}`;
-  if (lots.length === 2) return `Lots ${lots[0]}, ${lots[1]}`;
-  if (lots.length > 2) return `${fmtInt(lots.length)} lots`;
-  return "";
-}
 
 export function badgeForFinishedByChallan() {
   return (

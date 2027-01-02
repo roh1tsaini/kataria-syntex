@@ -95,8 +95,9 @@ export const SECTIONS: NavSection[] = [
 
 /** The page sections as this person sees them: a hidden page has no entry
  *  point, and a section left empty has no heading. Settings is not listed: it
- *  opens from the footer. Download app appears only on wide plain-browser
- *  surfaces, never in the phone drawer or installed apps. */
+ *  opens from the footer. Download app appears only in the sidebar and Search of a
+ *  wide plain browser, never in the new tab menu, the phone drawer or installed
+ *  apps. */
 export function sectionsFor(
   user: AccessHolder | null,
   options?: { downloads?: boolean },
@@ -135,16 +136,11 @@ export function taskTabLabel(path: string, href: string): string | null {
   if (!top) return null;
   if (path === "/orders") {
     if (top === "new") return "New order";
-    if (top === "settings") return "Order settings";
     if (top.startsWith("detail:")) return "Order";
     if (top.startsWith("edit:")) return "Edit order";
   }
   if (path === "/challans") {
     if (top === "new") return "New challan";
-    if (top === "types") return "Challan settings";
-    if (top === "type-new") return "Add challan type";
-    if (top.startsWith("type:")) return "Challan type";
-    if (top.startsWith("type-edit:")) return "Edit challan type";
     if (/^(?:view|job):/.test(top)) return "Challan";
     if (/^(?:edit|job-edit):/.test(top)) return "Edit challan";
     if (top.startsWith("draft:")) return "Challan draft";

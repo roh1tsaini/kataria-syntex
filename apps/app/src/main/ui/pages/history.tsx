@@ -242,6 +242,7 @@ export function HistoryPage() {
     }),
     [filters, query, days],
   );
+  const criteriaKey = JSON.stringify(criteria);
   const history = useInfiniteQuery({
     ...historyPageQuery(account, criteria),
     enabled: account !== null,
@@ -297,6 +298,7 @@ export function HistoryPage() {
       <section className="register-section">
         <RegisterToolbar
           title="Logs"
+          criteriaKey={criteriaKey}
           loading={history.isPending && !failed}
           error={failed}
           count={loaded ? entries.length : undefined}
@@ -367,7 +369,7 @@ export function HistoryPage() {
                 <HistoryHead />
                 <HistoryList
                   rows={rows}
-                  windowKey={JSON.stringify(criteria)}
+                  windowKey={criteriaKey}
                   showFirm={companies.length > 1}
                 />
               </div>

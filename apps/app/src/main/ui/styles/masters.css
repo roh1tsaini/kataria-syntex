@@ -142,11 +142,12 @@
   }
 }
 
-/* Phone numbers repeat as plain inline rows inside their labelled group. */
+/* Phone numbers stand two to a row on the columns of the fields below them,
+   and Add phone takes the next free place. */
 .master-phone-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-inline);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-inline) var(--space-grid);
   min-width: 0;
 }
 
@@ -164,18 +165,20 @@
   min-width: 0;
 }
 
-/* A phone number is 10 digits beside the locked +91 box, so the field stays
-   compact on wide layouts with the remove button right beside it. */
 .master-phone-entry > .phone-field {
-  flex: 0 1 20rem;
-  width: 20rem;
-  max-width: 100%;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .master-phone-add {
   display: flex;
+  align-items: center;
   justify-content: flex-start;
+}
+
+/* As tall as the number beside it. */
+.master-phone-add > [data-slot="button"] {
+  height: var(--control-h);
 }
 
 .master-section-head {
@@ -239,16 +242,13 @@
        inside the island edge while keeping its own inset padding. */
     margin-inline: 0;
   }
-  .master-field-grid {
+  .master-field-grid,
+  .master-phone-list {
     grid-template-columns: minmax(0, 1fr);
   }
   /* One grid step between fields keeps the first delivery address and its
      buttons above the sheet fold on a phone. */
   .master-fields {
     gap: var(--space-grid);
-  }
-  .master-phone-entry > .phone-field {
-    flex: 1 1 auto;
-    width: auto;
   }
 }

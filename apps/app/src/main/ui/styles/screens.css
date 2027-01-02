@@ -64,7 +64,7 @@
    open at 768px, four toolbar controls cannot share one line. Wide only, so
    the phone toolbar keeps its search-and-Filters row. */
 @media (width >= 768px) {
-  .register-tools {
+  .register-bar {
     container: register-tools / inline-size;
   }
 
@@ -73,10 +73,12 @@
   }
 }
 
+/* A column, not a grid: a pinned part travels through the whole section, where
+   a grid would hold it inside its own row. */
 .register-section {
-  display: grid;
+  display: flex;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
+  flex-direction: column;
   gap: var(--surface-padding);
 }
 
@@ -406,6 +408,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.register-lead,
 .register-figures {
   gap: var(--surface-padding);
 }
@@ -427,35 +430,46 @@
   white-space: nowrap;
 }
 
-.register-tools {
-  position: relative;
-  gap: var(--space-2);
-}
-
-.register-tools:not([data-has-actions]) > .register-heading {
+.register-bar:not([data-has-actions]) > .register-heading {
   display: contents;
 }
 
+/* What stays in place while the list scrolls under it. `usePinnedRows` writes
+   its height on the page's scroller as `--register-pin-h`, and the heading row,
+   the edge fade and the focus clearance read it there.
+
+   A PC pins the control row alone. What is only read, the chips above it and
+   the figures and count below, scrolls away. */
 @media (width >= 768px) {
   .register-tools {
+    display: contents;
+  }
+
+  /* The room above and below the controls is part of the row, taken back from
+     the gaps beside it, so the row pins without moving. */
+  .register-bar {
+    position: sticky;
+    z-index: var(--z-sticky);
+    inset-block-start: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    column-gap: var(--space-inline);
-    row-gap: var(--surface-padding);
+    gap: var(--surface-padding) var(--space-inline);
+    margin-block: calc(-1 * var(--surface-padding));
+    padding-block: var(--surface-padding);
   }
 
-  .register-tools > .register-lead {
+  .register-bar > .register-lead {
     grid-column: 1 / -1;
     grid-row: 1;
   }
 
-  .register-tools > .register-toolbar {
+  .register-bar > .register-toolbar {
     grid-column: 1;
     grid-row: 1;
   }
 
-  .register-tools > .register-heading {
+  .register-bar > .register-heading {
     grid-column: 2;
     grid-row: 1;
     /* On the first line of a toolbar that takes two. */
@@ -463,49 +477,159 @@
     justify-self: end;
   }
 
-  .register-tools[data-has-lead="true"] > .register-toolbar,
-  .register-tools[data-has-lead="true"] > .register-heading {
+  .register-bar[data-has-lead] > :is(.register-toolbar, .register-heading) {
     grid-row: 2;
   }
 
-  .register-tools > :is(.register-figures, .register-status-line) {
-    grid-column: 1 / -1;
-  }
-
-  .register-tools:not([data-has-actions]) > .register-toolbar {
+  .register-bar:not([data-has-actions]) > .register-toolbar {
     grid-column: 1 / -1;
   }
 }
 
 /* When the register section is too narrow to hold the actions and the toolbar
    side by side, the actions sit above the full-width toolbar so no control
-   has to wrap its label. Chips always lead and figures and count follow. */
+   has to wrap its label. */
 @container register-section (width < 36.25em) {
-  .register-tools {
+  .register-bar[data-has-actions] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .register-tools > * {
+  .register-bar[data-has-actions] > .register-heading {
     grid-column: 1;
   }
 
-  .register-tools[data-has-actions] > .register-heading {
-    grid-column: 1;
-    grid-row: 1;
-    justify-self: end;
-  }
-
-  .register-tools[data-has-actions] > .register-toolbar {
-    grid-column: 1;
+  .register-bar[data-has-actions] > .register-toolbar {
     grid-row: 2;
   }
+}
 
-  .register-tools[data-has-lead="true"][data-has-actions] > .register-heading {
-    grid-row: 2;
+@media (width < 768px) {
+  .register-tools {
+    gap: var(--space-2);
   }
 
-  .register-tools[data-has-lead="true"][data-has-actions] > .register-toolbar {
-    grid-row: 3;
+  .register-bar {
+    display: contents;
+  }
+}
+
+/* What pins at the top of a page's phone layout, from the page's own top edge:
+   everything above a list, or the firm a Settings page is read for. Nothing up
+   there moves from the first pixel of a scroll. */
+@media (width < 768px) {
+  .phone-pinned {
+    position: sticky;
+    z-index: var(--z-sticky);
+    inset-block-start: 0;
+    margin-block: calc(-1 * var(--page-top-gap))
+      calc(-1 * var(--surface-padding));
+    padding-block: var(--page-top-gap) var(--surface-padding);
+  }
+
+  .phone-pinned::before {
+    inset: 0 calc(-1 * var(--gutter));
+    content: "";
+  }
+
+  /* While someone types, the form gets the room. */
+  :root[data-keyboard-open="true"] .settings-firm {
+    position: relative;
+  }
+
+  /* A phone on its side has no height to spare. */
+  @media (height < 30rem) and (width >= 35rem) {
+    .phone-pinned {
+      position: relative;
+    }
+
+    .shell-scroll {
+      --register-pin-h: 0px !important;
+    }
+  }
+}
+
+/* The pinned part's own fill, over the rows. At rest it is clear, so the focus
+   ring of a chip or a filter tag beside it stays whole. */
+@media (width >= 768px) {
+  .register-bar::before {
+    inset: 0 calc(-1 * var(--focus-room));
+    content: "";
+  }
+}
+
+.register-bar::before,
+.phone-pinned::before {
+  position: absolute;
+  z-index: -1;
+  background: var(--background);
+  pointer-events: none;
+}
+
+/* A position cue, not motion, so it outranks the reduced motion reset. */
+@supports (animation-timeline: scroll()) {
+  .register-bar::before,
+  .phone-pinned::before {
+    animation: scroll-fade-in linear both !important;
+    animation-timeline: scroll(nearest block) !important;
+    animation-range: 0px 1px !important;
+  }
+}
+
+/* A control in the pinned part is always in view, so focus never scrolls the
+   page to clear it. */
+.register-bar :is(a, button, input),
+.register-tools
+  > :is(.register-figures, .register-status-row)
+  :is(a, button, input) {
+  scroll-margin-block-start: calc(
+    -1 * (var(--register-pin-h, 0px) + var(--space-3))
+  );
+}
+
+/* The card's top edge over its pinned heading row: the hairline, both round
+   corners and the page's own color outside them, where rows would show. At rest
+   it lies exactly on the card's own edge. */
+.register-cap {
+  display: none;
+}
+
+@media (width >= 768px) {
+  .register-cap[data-layout="table"] {
+    display: block;
+  }
+
+  .register-cap {
+    position: sticky;
+    z-index: calc(var(--z-base) + 3);
+    inset-block-start: var(--register-pin-h, 0px);
+    height: var(--radius-surface);
+    flex: none;
+    margin-block-end: calc(
+      -1 * (var(--radius-surface) + var(--surface-padding))
+    );
+    overflow: clip;
+    pointer-events: none;
+  }
+
+  .register-cap::before {
+    display: block;
+    height: calc(2 * var(--radius-surface));
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+    /* A table that starts between two pixels paints its heading row a hair
+       low. This closes that seam. */
+    background: linear-gradient(var(--table-head-surface) 0 0) top / 100%
+      var(--border-w) no-repeat;
+    box-shadow: 0 0 0 var(--radius-surface) var(--background);
+    content: "";
+    forced-color-adjust: none;
+  }
+}
+
+@media (width >= 768px) and (forced-colors: active) {
+  .register-cap::before {
+    border-color: CanvasText;
+    box-shadow: 0 0 0 var(--radius-surface) Canvas;
   }
 }
 
@@ -1057,6 +1181,12 @@
   contain: layout style;
 }
 
+/* The list keeps the reader's place itself when a row turns out taller than
+   expected. The browser holding on to what follows would move it twice. */
+.register-virtual-list ~ * {
+  overflow-anchor: none;
+}
+
 .register-virtual-list > li,
 .register-virtual-list > article {
   position: absolute;
@@ -1136,7 +1266,7 @@
   background: var(--card);
 }
 
-/* The page scrolls the rows and the header sticks to the top of the page.
+/* The page scrolls the rows and the header sticks under the pinned controls.
  * A table that fits is clipped rather than scrolled, so sticking works; a
  * wider one scrolls sideways and its header follows the page through a
  * scroll-linked timeline. RegisterTable sets data-overflow and the travel.
@@ -1150,6 +1280,9 @@
   overscroll-behavior-inline: contain;
   overflow-anchor: none;
   view-timeline: --register-table block;
+  /* The heading row starts to follow where it pins: under the controls, by the
+     card's own edge. */
+  view-timeline-inset: calc(var(--register-pin-h, 0px) + var(--border-w)) 0px;
   /* Keyboard focus scrolls clear of both pinned columns, whose widths
      RegisterTable measures onto this scroller. The trailing room is the action
      column plus its hairline edge, so a cell in a travelling column lands
@@ -1201,8 +1334,9 @@
   background: var(--muted-foreground);
 }
 
-.register-table-scroll[data-overflow="fit"] {
-  overflow-x: clip;
+.register-table-scroll[data-overflow="fit"],
+.register-loading .register-table-scroll {
+  overflow: clip;
 }
 
 .register-table-scroll:focus-visible {
@@ -1213,8 +1347,14 @@
 .register-table-scroll thead {
   position: sticky;
   z-index: calc(var(--z-base) + 2);
-  inset-block-start: 0;
+  inset-block-start: calc(var(--register-pin-h, 0px) + var(--border-w));
   background: var(--card);
+}
+
+/* Here the table is its own sideways scroller, which the page's offset does
+   not reach. The heading row follows the page on its timeline instead. */
+.register-table-scroll[data-overflow="scroll"] thead {
+  inset-block-start: 0;
 }
 
 /* Keyboard focus in the rows stops clear of the sticky header. */
@@ -2416,28 +2556,6 @@ button.receipt-title {
       100vw - max(var(--gutter), var(--safe-area-inset-left)) -
         max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) -
         var(--space-inline)
-    );
-  }
-  /* The phone More circle sits one `--space-inline` (8px) left of the
-     capsule's live edge (`useMoreFabOffset`), so the capsule's widest state
-     also stops short of that circle and its gap. The shell states the circle's
-     presence as `data-more-action` on the root (`PhoneMoreActionSync` watches
-     the host's child list). */
-  .app-shell-root[data-more-action="true"] .page-primary-action {
-    --fab-max-w: calc(
-      100vw - max(var(--gutter), var(--safe-area-inset-left)) -
-        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) -
-        var(--space-inline)
-    );
-  }
-  /* With both Filter / Sort and More on the bottom line, the capsule stops
-     short of both circles and their two `--space-inline` gaps. */
-  .app-shell-root[data-filter-action="true"][data-more-action="true"]
-    .page-primary-action {
-    --fab-max-w: calc(
-      100vw - max(var(--gutter), var(--safe-area-inset-left)) -
-        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) *
-        2 - var(--space-inline) * 2
     );
   }
   .page-primary-action[data-fab-measured="true"] {

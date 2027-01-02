@@ -3,11 +3,11 @@ import type { ReactNode } from "react";
 /** A printed number in three parts: only the digits can be changed. */
 export type NumberParts = { head: string; digits: string; tail: string };
 
-/** The number that follows a title: `New challan DC1-3`, `Edit DC1-2`. */
+/** The number that follows a title: `New challan / DC1-3`, `Edit DC1-2`. */
 export type TitleNumber = {
   text: string;
   /** The record already has it, so it reads as its name. A number that is only
-   *  next in line is quiet. */
+   *  next in line is quiet, after a slash. */
   saved?: boolean;
   /** Where the digits can be changed. */
   parts?: NumberParts;
@@ -38,8 +38,8 @@ export function headingLabel(title: string, name?: string): string | undefined {
 }
 
 /**
- * The quiet place before a title on a PC: `Masters /`. This is the only slash a
- * heading has (design.md, Density and type).
+ * The quiet place before a title on a PC: `Masters /`. Only the
+ * next number of something new has a slash too (design.md, Density and type).
  */
 export function HeadingPlace({ place }: { place?: string }) {
   if (!place) return null;
@@ -86,6 +86,11 @@ export function HeadingText({
           data-quiet={!number.saved || undefined}
         >
           {" "}
+          {!number.saved && (
+            <span className="heading-slash" aria-hidden>
+              /{" "}
+            </span>
+          )}
           {number.edit?.control ??
             (number.parts ? (
               <span className="number-title">

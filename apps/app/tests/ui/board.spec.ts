@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures/app";
+import { expect, test, pickRowAction } from "./fixtures/app";
 import { hold } from "./fixtures/hold";
 
 const BASE_ROW = {
@@ -134,7 +134,7 @@ test.describe("Home board", () => {
     const rowId = await card.getAttribute("data-row-id");
     expect(rowId).toBeTruthy();
 
-    await card.getByRole("button", { name: "Mark returned" }).click();
+    await pickRowAction(card, "Mark returned");
     await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
     await expect(
       atWorker.locator(`.board-card[data-row-id="${rowId}"]`),
@@ -146,32 +146,35 @@ test.describe("Home board", () => {
     ).toBeVisible();
   });
 
-  test("Send and Deliver link straight into challan creation for the card", async ({
+  test("the three dots send and deliver a card, and no button repeats them", async ({
     page,
     isMobile,
   }) => {
     await page.goto("/");
-    const notSent = page.getByRole("region", { name: "Not sent" });
-    const sendLink = notSent.getByRole("link", { name: "Send" }).first();
-    await expect(sendLink).toHaveAttribute(
-      "href",
-      /\/challans\?task=new&type=job_work&rows=/,
-    );
+    const first = (name: string) =>
+      page
+        .getByRole("region", { name })
+        .locator(".board-card[data-row-id]")
+        .first();
+    const card = first("Not sent");
+    await expect(card).toBeVisible();
+    await expect(
+      card.getByRole("link", { name: /^(Send|Deliver)$/ }),
+    ).toHaveCount(0);
+    await expect(
+      card.getByRole("button", { name: "Mark returned", exact: true }),
+    ).toHaveCount(0);
+    await pickRowAction(card, "Send to job work");
+    await expect(page).toHaveURL(/\/challans\?task=new&type=job_work&rows=/);
 
-    if (isMobile) {
+    await page.goto("/");
+    if (isMobile)
       await page
         .getByRole("group", { name: "Board columns" })
         .getByRole("button", { name: /^Ready to deliver/ })
         .click();
-    }
-    const ready = page.getByRole("region", { name: "Ready to deliver" });
-    const deliverCard = ready.getByRole("link", { name: "Deliver" }).first();
-    if (await deliverCard.count()) {
-      await expect(deliverCard).toHaveAttribute(
-        "href",
-        /\/challans\?task=new&type=delivery&rows=/,
-      );
-    }
+    await pickRowAction(first("Ready to deliver"), "Make delivery challan");
+    await expect(page).toHaveURL(/\/challans\?task=new&type=delivery&rows=/);
   });
 
   test("multi-select ticks cards into one challan bar and dims card buttons", async ({

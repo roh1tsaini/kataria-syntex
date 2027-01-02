@@ -367,3 +367,14 @@ export async function addOpenOrders(
     expect(response.status).toBe(201);
   }
 }
+
+/** Opens a card's or row's three dots and takes one of their actions. */
+export async function pickRowAction(row: Locator, action: string | RegExp) {
+  await row.getByRole("button", { name: /^More actions for / }).click();
+  await row
+    .page()
+    .locator('[role="menuitem"], .ui-field-sheet button')
+    .filter({ hasText: action })
+    .first()
+    .click();
+}

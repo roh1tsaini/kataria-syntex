@@ -1,0 +1,31 @@
+/* Printing on another PC: one short card of rows, as in Settings. */
+.print-sheet {
+  --form-dialog-w: 27rem;
+}
+.print-sheet-body {
+  min-height: 0;
+  /* Room for a whole focus ring inside the scroller. */
+  margin-inline: calc(-1 * var(--focus-room));
+  overflow-y: auto;
+  padding-inline: var(--focus-room);
+  padding-bottom: var(--sheet-keyboard-pad);
+}
+.print-sheet-choice {
+  width: 13rem;
+  max-width: 60%;
+}
+.print-sheet-pages {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+.print-sheet-pages > [data-slot="input"] {
+  width: 6rem;
+}
+
+/* This PC's own name, in Settings. */
+.print-station-name {
+  width: 13rem;
+  max-width: 100%;
+}

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, type ComponentProps } from "react";
 import { Link } from "react-router-dom";
 import { listJobWorkLots } from "@kataria-syntex/app-core/job-work-flow";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -15,9 +15,10 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { Button } from "@/ui/components/ui/button";
+import { LazySheetBoundary } from "@/ui/components/ui/lazy-overlay-error";
 import { TextBar } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
-import { ReturnSheetBodySkeleton } from "@/ui/components/work-layer-skeleton";
+import { ReturnSheetBodySkeleton } from "@/ui/components/job-lots/return-sheet-skeleton";
 
 const LazyRealReturnSheet = lazyRoute(() =>
   import("../job-lots/return-sheet").then((mod) => ({
@@ -67,6 +68,35 @@ function ReturnSheetFrameSkeleton({
     </Dialog>
   );
 }
+
+/** The counting sheet from its own code: its frame first, then itself. */
+function ReturnSheetWithFrame(
+  props: ComponentProps<typeof LazyRealReturnSheet>,
+) {
+  const count = props.lotIds.length;
+  const multi = count > 1;
+  const title = multi ? `Return ${fmtInt(count)} lots` : "Return with count";
+  return (
+    <LazySheetBoundary title={title} onClose={props.onClose}>
+      <Suspense
+        fallback={
+          <ReturnSheetFrameSkeleton
+            title={title}
+            count={count}
+            multi={multi}
+            onClose={props.onClose}
+          />
+        }
+      >
+        <LazyRealReturnSheet {...props} />
+      </Suspense>
+    </LazySheetBoundary>
+  );
+}
+
+export const LazyReturnSheet = Object.assign(ReturnSheetWithFrame, {
+  preload: LazyRealReturnSheet.preload,
+});
 
 function FallbackReturnDialog({
   onClose,
@@ -226,27 +256,13 @@ export function OrderReturnSheetHost({
   }
 
   const lotIds = lots.map((lot) => lot.id);
-  const multi = lots.length > 1;
   return (
-    <Suspense
-      fallback={
-        <ReturnSheetFrameSkeleton
-          title={
-            multi ? `Return ${fmtInt(lots.length)} lots` : "Return with count"
-          }
-          count={lots.length}
-          multi={multi}
-          onClose={onClose}
-        />
-      }
-    >
-      <LazyRealReturnSheet
-        companyId={companyId}
-        lotIds={lotIds}
-        initialLots={lots}
-        onClose={onClose}
-        onReturned={onReturned}
-      />
-    </Suspense>
+    <LazyReturnSheet
+      companyId={companyId}
+      lotIds={lotIds}
+      initialLots={lots}
+      onClose={onClose}
+      onReturned={onReturned}
+    />
   );
 }

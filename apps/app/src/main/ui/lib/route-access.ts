@@ -32,8 +32,6 @@ const MANAGER_PAGES: ReadonlySet<string> = new Set(["/logs", "/users"]);
 const EDIT_TASK = /^(?:new|edit:.*|draft:.*)$/;
 /** On Challans, layers named for a job work record follow Job work access. */
 const JOB_WORK_TASK = /^job(?:-edit)?:/;
-/** Challan settings open to whoever sees Challans; changing them needs Edit. */
-const CHALLAN_SETTING_TASK = /^type-(?:new$|edit:)/;
 
 /** Addresses without an owner here (Home, Settings) are open to everyone. A
  *  missing user means the profile is not known yet, so nothing is hidden. */
@@ -51,17 +49,19 @@ export function canOpenHref(user: AccessHolder | null, href: string): boolean {
   const url = new URL(href, "https://workspace.invalid");
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (!canOpenPath(user, path)) return false;
-  // Only a manager lets AI apps in.
-  if (path === "/settings" && url.searchParams.get("section") === "ai")
-    return !user || isManager(user);
+  if (path === "/settings" && user) {
+    const section = url.searchParams.get("section");
+    // Only a manager lets AI apps in.
+    if (section === "ai") return isManager(user);
+    if (section === "orders") return canEdit(user, "orders");
+    if (section === "challans") return canOpenPath(user, "/challans");
+  }
   const areas = PAGE_AREA[path];
   if (!user || !areas) return true;
   const tasks = (url.searchParams.get(TASK_PARAM) ?? "")
     .split(",")
     .map((task) => task.trim());
   if (path === "/challans") {
-    if (tasks.some((task) => CHALLAN_SETTING_TASK.test(task)))
-      return canEdit(user, "challans");
     if (tasks.some((task) => task.startsWith("job-edit:")))
       return canEdit(user, "job_work");
     if (tasks.some((task) => JOB_WORK_TASK.test(task)))

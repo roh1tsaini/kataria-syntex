@@ -1,3 +1,5 @@
+import type { PrintDesk } from "./print/print-desk";
+
 /**
  * Bindings available on every request (Worker `env`).
  * Secrets (such as DATABASE_URL) arrive via .dev.vars locally and
@@ -33,4 +35,6 @@ export type Env = {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   DIAGNOSTICS_DB?: D1Database;
+  /** Live lines to the PCs that print for other devices (print/print-desk.ts). */
+  PRINT_DESK?: DurableObjectNamespace<PrintDesk>;
 };

@@ -1,25 +1,12 @@
 /**
- * One-tap return hook (`useMarkReturned`) and optional counting sheet
- * (`ReturnSheet`), owned by Job Work and lazily loaded by Orders.
- *
- * Returning is one tap: `useMarkReturned(companyId).markReturned(lotIds)` saves
- * immediately as returned (not counted) and shows a toast with Undo and Add
- * count. Choosing "Add count" edits that exact created return instead of adding
- * a second one.
+ * The counting sheet for yarn that came back. Pages open it through
+ * `LazyReturnSheet`, so its fields load after the page that owns it.
  */
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import {
   createBulkJobWorkReturn,
   createJobWorkReturn,
-  deleteJobWorkReturn,
   listJobWorkLots,
   updateJobWorkReturn,
 } from "@kataria-syntex/app-core/job-work-flow";
@@ -58,7 +45,6 @@ import {
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
-import { ReturnSheetBodySkeleton } from "@/ui/components/work-layer-skeleton";
 import { todayIso } from "@/ui/lib/date-iso";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
@@ -69,6 +55,8 @@ import {
   parseOptionalKg,
   parseOptionalWhole,
 } from "./job-work-format";
+import { ReturnSheetBodySkeleton } from "./return-sheet-skeleton";
+import { undoReturns } from "./use-mark-returned";
 import "./job-lots.css";
 
 async function fetchLotsByIds(
@@ -93,123 +81,6 @@ async function fetchLotsByIds(
   return lotIds
     .map((id) => found.get(id.toLowerCase()))
     .filter((lot): lot is JobWorkLotStateRecord => Boolean(lot));
-}
-
-type MarkReturnedOptions = {
-  /** Friendly label for the toast (for example "Lot 104"). */
-  label?: string;
-  /** Called after the one-tap return succeeds. */
-  onReturned?: () => void;
-};
-
-/** The notice's Undo: removes the returns just made. */
-function undoReturns(
-  companyId: string,
-  returnIds: readonly string[],
-  done: string,
-) {
-  return {
-    label: "Undo",
-    onClick: () => {
-      void Promise.all(
-        returnIds.map((id) => deleteJobWorkReturn(companyId, id)),
-      )
-        .then(() => toast.success(done))
-        .catch((error: unknown) =>
-          toast.error("Could not undo the return", {
-            description: friendlyError(error),
-          }),
-        )
-        // Some may have gone through even when one failed.
-        .finally(() => void invalidateFlowQueries(companyId));
-    },
-  };
-}
-
-/**
- * Shared one-tap return hook for Job Work and Orders.
- * Marks lots returned immediately as not counted, shows a toast with Undo and
- * Add count, and edits the created return when Add count is used.
- */
-export function useMarkReturned(companyId: string) {
-  const [isPending, setIsPending] = useState(false);
-  // Undo removes the return, so it needs the delete access.
-  const canUndo = useAccess("job_work").remove;
-  const [editTarget, setEditTarget] = useState<{
-    lotIds: readonly string[];
-    returnId: string | null;
-  } | null>(null);
-
-  const markReturned = useCallback(
-    async (
-      lotIds: readonly string[],
-      options?: MarkReturnedOptions,
-    ): Promise<boolean> => {
-      const uniqueIds = [...new Set(lotIds.filter(Boolean))];
-      if (!companyId || !uniqueIds.length || isPending) return false;
-      setIsPending(true);
-      try {
-        const result = await createBulkJobWorkReturn(companyId, {
-          lotIds: uniqueIds,
-          date: todayIso(),
-        });
-        void invalidateFlowQueries(companyId);
-
-        const created = result.returnIds;
-        const single = uniqueIds.length === 1;
-        const firstLot = result.lots[0];
-        const toastTitle = options?.label
-          ? `${options.label} returned`
-          : single && firstLot
-            ? `${lotLabel(firstLot.lotNo)} returned`
-            : `${fmtInt(uniqueIds.length)} lots returned`;
-
-        toast.success(toastTitle, {
-          action:
-            canUndo && created.length
-              ? undoReturns(
-                  companyId,
-                  created,
-                  single && firstLot
-                    ? `${lotLabel(firstLot.lotNo)} return undone`
-                    : "Return undone",
-                )
-              : undefined,
-          secondaryAction: {
-            label: "Add count",
-            onClick: () => {
-              setEditTarget({
-                lotIds: uniqueIds,
-                returnId: single ? (created[0] ?? null) : null,
-              });
-            },
-          },
-        });
-        options?.onReturned?.();
-        return true;
-      } catch (error) {
-        toast.error("Could not mark returned", {
-          description: friendlyError(error),
-        });
-        return false;
-      } finally {
-        setIsPending(false);
-      }
-    },
-    [companyId, isPending, canUndo],
-  );
-
-  // Render once in the host, so Add count can open it.
-  const sheet = editTarget ? (
-    <ReturnSheet
-      companyId={companyId}
-      lotIds={editTarget.lotIds}
-      editReturnId={editTarget.returnId}
-      onClose={() => setEditTarget(null)}
-    />
-  ) : null;
-
-  return { markReturned, isPending, sheet };
 }
 
 type ReturnDraft = {

@@ -1,4 +1,5 @@
 import { indiaDay } from "./india-time";
+import { once } from "./once";
 
 /**
  * Human-readable formatting for update/download progress, one source of
@@ -98,15 +99,17 @@ export const fmtDay = (iso: string): string => fmtDate(iso);
 
 /** Weights render up to 3 decimals, trailing zeros trimmed, en-IN grouping:
  * one formatter for every kg figure a person reads. */
-const KG_FORMAT = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
+const KG_FORMAT = once(
+  () => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 }),
+);
 
-export const fmtKg = (kg: number): string => KG_FORMAT.format(kg);
+export const fmtKg = (kg: number): string => KG_FORMAT().format(kg);
 
 /** Whole counts (rows, pieces, bags) with en-IN grouping. Hoisted because
  * register footers format several figures per row. */
-const INT_FORMAT = new Intl.NumberFormat("en-IN");
+const INT_FORMAT = once(() => new Intl.NumberFormat("en-IN"));
 
-export const fmtInt = (value: number): string => INT_FORMAT.format(value);
+export const fmtInt = (value: number): string => INT_FORMAT().format(value);
 
 /** A grouped count with its own noun: "3 boxes", "1 bag", "2 rejects". The
  * non-breaking space keeps the figure and its noun on one line, so a wrapped

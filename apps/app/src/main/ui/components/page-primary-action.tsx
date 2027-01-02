@@ -191,7 +191,7 @@ export function PagePrimaryAction({
     if (shell) {
       textScaleObserver.observe(shell, {
         attributes: true,
-        attributeFilter: ["data-filter-action", "data-more-action"],
+        attributeFilter: ["data-filter-action"],
       });
     }
     window.addEventListener("resize", measure);

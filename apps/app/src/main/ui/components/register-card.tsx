@@ -303,20 +303,14 @@ function clearPinnedActionColumn(event: FocusEvent<HTMLDivElement>) {
 
 export function RegisterTable({
   label,
-  criteriaKey,
   children,
   footer,
 }: {
   label: string;
-  criteriaKey?: string;
   children: ReactNode;
   footer?: ReactNode;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
-  // The page's own scroll offset, remembered from its scroll frames, so a
-  // settled search never reads layout to learn where the table sits.
-  const pageScroll = useRef(0);
-  const previousCriteria = useRef(criteriaKey);
   // The register answers the frame's questions with attributes instead of a
   // `:has()` walk, which would re-check the register's whole ancestor chain
   // on every virtual window change.
@@ -326,11 +320,9 @@ export function RegisterTable({
     const element = viewport.current;
     if (!element) return;
     const page = nearestScrollContainer(element);
-    if (page) pageScroll.current = page.scrollTop;
     // Rows slide under a resting pointer while the page scrolls, so the frame
-    // skips its feedback fades for the span of one scroll and keeps the
-    // scroll offset current without a layout read. Wheel steps arrive a
-    // frame apart, so the state trails the last frame instead of stopping at
+    // skips its feedback fades for the span of one scroll. Wheel steps arrive
+    // a frame apart, so the state trails the last frame instead of stopping at
     // each `scrollend`.
     let scrolling = false;
     let idle = 0;
@@ -339,8 +331,6 @@ export function RegisterTable({
       element.removeAttribute("data-scrolling");
     };
     const onScroll = () => {
-      if (!page) return;
-      pageScroll.current = page.scrollTop;
       if (!scrolling) element.setAttribute("data-scrolling", "");
       scrolling = true;
       window.clearTimeout(idle);
@@ -355,33 +345,6 @@ export function RegisterTable({
       element.removeAttribute("data-scrolling");
     };
   }, []);
-
-  // The page scrolls the rows. New criteria show the first rows: when the
-  // page has scrolled past the table top, bring the table back to it. A page
-  // that is not scrolled cannot have scrolled past the table, so a search
-  // typed at the top reads no layout, and a scrolled page measures the live
-  // offset, because a notice or a line disappearing above the table moves it
-  // after the observer pass that would have cached it.
-  useLayoutEffect(() => {
-    const element = viewport.current;
-    const page = nearestScrollContainer(element);
-    if (
-      previousCriteria.current !== criteriaKey &&
-      element &&
-      page &&
-      pageScroll.current > 0
-    ) {
-      const offset =
-        element.getBoundingClientRect().top -
-        page.getBoundingClientRect().top -
-        page.clientTop;
-      if (offset < 0) {
-        page.scrollTop += offset;
-        pageScroll.current = page.scrollTop;
-      }
-    }
-    previousCriteria.current = criteriaKey;
-  }, [criteriaKey]);
 
   const layoutCache = useRef<{
     mode: "scroll" | "fit" | null;
@@ -510,6 +473,8 @@ export function RegisterTable({
 
   return (
     <div className="register-table-frame">
+      {/* The side fades over the pinned heading row (scroll-fade.css). */}
+      <div className="register-head-fade" aria-hidden />
       {/* The row click only extends the record name's own button, which stays
           the keyboard and screen-reader way in; the region keeps tab focus for
           sideways scrolling. */}

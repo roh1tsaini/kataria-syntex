@@ -121,10 +121,10 @@
      artwork's own shape. */
   --brand-h: calc(20px * var(--text-scale));
   --brand-h-lg: calc(42px * var(--text-scale));
-  --brand-ratio: 4.6098;
+  --brand-ratio: 4.6275;
   /* The logo's short form, its `t`. */
   --brand-mark-h: calc(24px * var(--text-scale));
-  --brand-mark-ratio: 0.6876;
+  --brand-mark-ratio: 0.632;
   --app-bar-h: 56px;
   --work-tab-bar-h: 48px;
   /* Wide enough for the wordmark and its three icons at every text size. */

@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
+import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
 import type { PdfRegion } from "@/lib/pdf/pdf-file";
 import {
   clampZoom,
@@ -32,9 +33,8 @@ import {
 } from "@/lib/pdf/pdf-layout";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming } from "@/ui/lib/motion";
+import { readPdfZoom, savePdfZoom, type Zoom } from "@/ui/lib/pdf-zoom";
 
-/** `width` is the view a PDF opens in, `page` shows one whole page. */
-type Zoom = { fit: "width" } | { fit: "page" } | { fit: "free"; zoom: number };
 type Measured = PdfView & { density: number };
 type Place = { x: number; y: number };
 /** What a running gesture shows before it becomes the real layout. */
@@ -57,6 +57,7 @@ const sameRange = (a: PdfRange, b: PdfRange) =>
  * when the gesture ends.
  */
 export function usePdfView({
+  paper,
   pages,
   focus,
   phone,
@@ -65,6 +66,8 @@ export function usePdfView({
   controlsRef,
   percentRef,
 }: {
+  /** What the zoom is remembered for. */
+  paper: PrintPaper;
   pages: readonly PdfSize[];
   focus?: PdfRegion;
   phone: boolean;
@@ -76,20 +79,14 @@ export function usePdfView({
   percentRef: RefObject<HTMLElement | null>;
 }) {
   const [view, setView] = useState<Measured | null>(null);
-  const [wanted, setWanted] = useState<Zoom>({ fit: "width" });
+  const [wanted, setWanted] = useState(() => readPdfZoom(paper));
   const [range, setRange] = useState<PdfRange>({
     first: 0,
     last: 0,
     current: 0,
   });
 
-  const zoom = !view
-    ? 1
-    : wanted.fit === "width"
-      ? fitWidthZoom(pages, view, focus)
-      : wanted.fit === "page"
-        ? fitPageZoom(pages, view)
-        : clampZoom(wanted.zoom, pages, view);
+  const zoom = view ? zoomOf(wanted, pages, view, focus) : 1;
   const layout = useMemo(
     () => (view ? layoutPages(pages, zoom, view, view.density) : null),
     [pages, zoom, view],
@@ -112,6 +109,8 @@ export function usePdfView({
   /** Where the code last scrolled to, so its own scroll is not a move. */
   const placed = useRef<PdfScroll>({ left: 0, top: 0 });
   const glide = useRef(0);
+  /** A double tap only looks closer for a moment, so it is not remembered. */
+  const looking = useRef(false);
 
   const showRange = useCallback((next: PdfRange) => {
     setRange((current) => (sameRange(current, next) ? current : next));
@@ -161,11 +160,15 @@ export function usePdfView({
     cancelAnimationFrame(glide.current);
     glide.current = 0;
     const shown = preview.current;
+    const passing = looking.current;
+    looking.current = false;
     if (!shown) return;
     preview.current = null;
     landing.current = shown.scroll;
-    flushSync(() => setWanted({ fit: "free", zoom: shown.zoom }));
-  }, []);
+    const next: Zoom = { fit: "free", zoom: shown.zoom };
+    if (!passing) savePdfZoom(paper, next);
+    flushSync(() => setWanted(next));
+  }, [paper]);
 
   const middle = (now: { view: Measured }): Place => ({
     x: now.view.width / 2,
@@ -222,9 +225,10 @@ export function usePdfView({
         openingPoint(point.page, to === "width" ? focus : undefined),
         { x: now.view.room.side, y: now.view.room.top },
       );
+      savePdfZoom(paper, { fit: to });
       setWanted({ fit: to });
     },
-    [focus, paperAt, settle],
+    [focus, paper, paperAt, settle],
   );
 
   const glideTo = useCallback(
@@ -347,8 +351,9 @@ export function usePdfView({
     preview.current = null;
     landing.current = null;
     held.current = null;
-    setWanted({ fit: "width" });
-  }, []);
+    looking.current = false;
+    setWanted(readPdfZoom(paper));
+  }, [paper]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -383,9 +388,10 @@ export function usePdfView({
       const now = live.current;
       const point = paperAt(at);
       if (!now || !point) return;
-      const fitted = fitWidthZoom(now.pages, now.view, focus);
-      const close = readingZoom(fitted);
-      glideTo(now.zoom < (fitted + close) / 2 ? close : fitted, point, at);
+      const opening = zoomOf(readPdfZoom(paper), now.pages, now.view, focus);
+      const close = clampZoom(readingZoom(opening), now.pages, now.view);
+      looking.current = true;
+      glideTo(now.zoom < (opening + close) / 2 ? close : opening, point, at);
     };
 
     let rest = 0;
@@ -584,7 +590,7 @@ export function usePdfView({
       scroller.removeEventListener("mousedown", onMouseDown);
       scroller.removeEventListener("dblclick", onDoubleClick);
     };
-  }, [focus, glideTo, paperAt, scrollerRef, settle, show, showRange]);
+  }, [focus, glideTo, paper, paperAt, scrollerRef, settle, show, showRange]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -620,6 +626,18 @@ export function usePdfView({
     reset,
     holdSheet,
   };
+}
+
+function zoomOf(
+  wanted: Zoom,
+  pages: readonly PdfSize[],
+  view: PdfView,
+  focus?: PdfRegion,
+): number {
+  if (wanted.fit === "width") return fitWidthZoom(pages, view, focus);
+  return wanted.fit === "page"
+    ? fitPageZoom(pages, view)
+    : clampZoom(wanted.zoom, pages, view);
 }
 
 function openingPoint(page: number, focus?: PdfRegion): PdfPoint {

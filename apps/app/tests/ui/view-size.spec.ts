@@ -80,8 +80,8 @@ test("only a record to read can be expanded", async ({ page }) => {
   await page.goto("/orders?task=new");
   await expect(view(page, "order-form")).toBeVisible();
   await expect(expand(page)).toHaveCount(0);
-  await page.goto("/orders?task=settings");
-  await expect(view(page, "order-settings")).toBeVisible();
+  await page.goto("/settings?section=orders");
+  await expect(page.getByLabel("Prefix", { exact: true })).toBeVisible();
   await expect(expand(page)).toHaveCount(0);
   if (!phoneLayout(page)) return;
   await openOrder(page);

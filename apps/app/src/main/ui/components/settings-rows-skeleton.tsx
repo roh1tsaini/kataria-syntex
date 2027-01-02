@@ -2,13 +2,17 @@ import { useMemo, type ReactNode } from "react";
 import {
   Bot,
   Camera,
+  ChevronDown,
   ChevronRight,
   CircleArrowUp,
   CircleUserRound,
+  ClipboardList,
+  ReceiptText,
   LogOut,
   MonitorSmartphone,
   Paintbrush,
   PencilLine,
+  Printer,
   PackageCheck,
   Plus,
   QrCode,
@@ -17,24 +21,40 @@ import {
   ToggleRight,
   type LucideIcon,
 } from "lucide-react";
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import { USER_ROLE_LABELS } from "@kataria-syntex/shared/access";
+import {
+  FIXED_CHALLAN_NAMES,
+  isFixedChallan,
+} from "@kataria-syntex/shared/challan-core";
 import { formatPhone } from "@kataria-syntex/shared/phone";
 import {
   DEVICE_PERMISSIONS,
   useDevicePermissionsSupported,
 } from "@/lib/device-permissions";
-import { useIsManager } from "@/ui/hooks/use-access";
+import { useAccess, useIsManager } from "@/ui/hooks/use-access";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { desktopBridge, supportsHaptics } from "@/lib/platform";
 import type { DevicePermissionKey } from "@/lib/platform";
 import { isHapticsEnabled } from "@/ui/lib/appearance";
-import { loadingRows } from "@/ui/lib/loaded-shape";
+import { useMasters } from "@/store/masters";
+import { cn } from "@/ui/lib/cn";
+import { lastCompanyName, loadingRows } from "@/ui/lib/loaded-shape";
+import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 import { useLiveReducedMotion } from "@/ui/lib/motion";
 import type { DesktopStartupSettings } from "../../../../electron/startup";
 import { Skeleton, TextBar } from "./motion";
-import { SettingsGroup, SettingsRow, SettingsTile } from "./settings-group";
+import { PrintStationSkeleton } from "./print-station-settings";
+import {
+  SettingsAddRow,
+  SettingsField,
+  SettingsGroup,
+  SettingsOpenRow,
+  SettingsRow,
+  SettingsTile,
+} from "./settings-group";
 import { Button } from "./ui/button";
 import { DotsButton } from "@/ui/components/dots-button";
 import { Kbd } from "./ui/kbd";
@@ -44,11 +64,14 @@ import "@/ui/styles/ai-connections.css";
 
 /** Every Settings section, in order, with its name and icon. */
 const SETTINGS_SECTIONS = {
+  orders: { label: "Orders", icon: ClipboardList },
+  challans: { label: "Challans", icon: ReceiptText },
   account: { label: "Account", icon: CircleUserRound },
   devices: { label: "Connected devices", icon: MonitorSmartphone },
   ai: { label: "AI connections", icon: Bot },
   appearance: { label: "Appearance", icon: Paintbrush },
   controls: { label: "Controls", icon: ToggleRight },
+  printing: { label: "Printing", icon: Printer },
   updates: { label: "Updates", icon: CircleArrowUp },
   permissions: { label: "Permissions", icon: ShieldCheck },
 } satisfies Record<string, { label: string; icon: LucideIcon }>;
@@ -59,27 +82,68 @@ export const settingsSectionLabel = (id: SettingsSection) =>
   SETTINGS_SECTIONS[id].label;
 
 const SETTINGS_CATEGORIES: { label: string; sections: SettingsSection[] }[] = [
+  { label: "Business", sections: ["orders", "challans"] },
   { label: "Account", sections: ["account", "devices", "ai"] },
   {
     label: "App",
-    sections: ["appearance", "controls", "updates", "permissions"],
+    sections: ["appearance", "controls", "printing", "updates", "permissions"],
   },
 ];
 
-/** The sections this person and device have: Permissions is Android's, and
- *  letting an AI app in is a manager's decision. */
+/** What belongs to one firm, so its pane says which one. */
+export const isFirmSection = (id: SettingsSection | null) =>
+  id === "orders" || id === "challans";
+
+/** The sections this person and device have. Order settings change how orders
+ *  are numbered, so they need Edit; whoever sees a challan sees its settings;
+ *  Permissions is Android's; and letting an AI app in is a manager's. */
 export function useSettingsSections(): SettingsSection[] {
   const permissions = useDevicePermissionsSupported();
   const manager = useIsManager();
+  const orders = useAccess("orders").edit;
+  const challans = useAccess("challans").view;
+  const jobWork = useAccess("job_work").view;
   return useMemo(
     () =>
       SETTINGS_CATEGORIES.flatMap((category) => category.sections).filter(
-        (id) =>
-          (id !== "permissions" || permissions) && (id !== "ai" || manager),
+        (id) => {
+          if (id === "orders") return orders;
+          if (id === "challans") return challans || jobWork;
+          if (id === "printing") return desktopBridge() !== null;
+          if (id === "permissions") return permissions;
+          return id !== "ai" || manager;
+        },
       ),
-    [permissions, manager],
+    [permissions, manager, orders, challans, jobWork],
   );
 }
+
+/** The section open last since the app started, which a PC opens again. */
+let lastSection: SettingsSection | null = null;
+registerDataCache(() => {
+  lastSection = null;
+});
+export function rememberSettingsSection(id: SettingsSection) {
+  lastSection = id;
+}
+
+/** The section an address names. A PC always shows one. */
+export function settingsSectionOf(
+  sections: readonly SettingsSection[],
+  params: URLSearchParams,
+): SettingsSection | null {
+  return sections.find((id) => id === params.get("section")) ?? null;
+}
+export const startingSettingsSection = (
+  sections: readonly SettingsSection[],
+): SettingsSection => sections.find((id) => id === lastSection) ?? "appearance";
+
+/** The challan a Challans address opens: its id, or `new`. */
+export const settingsChallanOf = (
+  section: SettingsSection | null,
+  params: URLSearchParams,
+): string | null =>
+  section === "challans" ? params.get("challan") || null : null;
 
 /**
  * The section list of both layouts, loaded and loading: a rail of rows on a PC,
@@ -97,6 +161,7 @@ export function SettingsSectionList({
 }) {
   const groups = SETTINGS_CATEGORIES.map(({ label, sections: ids }) => {
     const shown = ids.filter((id) => sections.includes(id));
+    if (!shown.length) return null;
     const rows = shown.map((id) => {
       const { icon: Icon, label: name } = SETTINGS_SECTIONS[id];
       return row(
@@ -131,6 +196,37 @@ export function SettingsSectionList({
     );
   });
   return phone ? groups : <div className="settings-nav-list">{groups}</div>;
+}
+
+/** The firm select while the firms or its own code load. It keeps its room only
+ *  where the firms last numbered more than one. */
+export function FirmSelectFrame() {
+  const firms = useMasters((state) => state.companies);
+  const inUse = useMasters((state) => state.activeCompanyId);
+  const count = firms.length || loadingRows(FIRMS_LIST, 1);
+  if (count < 2) return null;
+  return (
+    <div className="settings-firm phone-pinned">
+      <button
+        type="button"
+        disabled
+        data-slot="select-trigger"
+        data-layout="field"
+        className={cn(
+          SELECT_TRIGGER_CLASS,
+          "disabled:bg-card disabled:opacity-100",
+        )}
+      >
+        <span className="ui-select-value flex flex-1 text-left">
+          {firms.find((row) => row.id === inUse)?.name ?? lastCompanyName()}
+        </span>
+        <ChevronDown
+          className="ui-trigger-chevron size-(--icon-size) text-muted-foreground"
+          aria-hidden
+        />
+      </button>
+    </div>
+  );
 }
 
 /** The name the signed-in devices keep their last row count under. */
@@ -361,11 +457,119 @@ function ActionRowSkeleton({
   );
 }
 
+/** The name the custom challans keep their last row count under. */
+export const CUSTOM_CHALLANS_LIST = "Custom challans";
+/** The name the firms keep their count under. */
+export const FIRMS_LIST = "Firms";
+
+export const RESTART_LABEL = "Restart every 1 April";
+export const RESTART_HINT = "Numbers start again from 1.";
+export const ORDER_NUMBER_HINT = "Orders already made keep their number.";
+export const CHALLAN_HINT = "Challans already made keep their name and number.";
+
+const field = (label: string, required = false) => (
+  <SettingsField fieldId={`loading-${label}`} label={label} required={required}>
+    {() => <Skeleton shape="control" className="h-(--control-h) w-full" />}
+  </SettingsField>
+);
+
+/** The numbering rows while the numbers load. */
+function NumberingRowsSkeleton({ nextLabel }: { nextLabel: string }) {
+  return (
+    <>
+      {field("Prefix")}
+      {field("Next number", true)}
+      {field("Suffix")}
+      <SettingsRow label={RESTART_LABEL} hint={RESTART_HINT}>
+        <Switch
+          aria-label={RESTART_LABEL}
+          checked={false}
+          disabled
+          onCheckedChange={() => undefined}
+        />
+      </SettingsRow>
+      <SettingsRow label={nextLabel}>
+        <span className="settings-row-value" data-strong="">
+          <TextBar className="w-14" />
+        </span>
+      </SettingsRow>
+    </>
+  );
+}
+
+function ChallanSettingsSkeleton({ challan }: { challan: string | null }) {
+  const access = useAccess("challans");
+  const custom = loadingRows(CUSTOM_CHALLANS_LIST, 0, 12);
+  if (!challan)
+    return (
+      <div
+        className="settings-stack"
+        role="status"
+        aria-label="Loading challan settings…"
+      >
+        <SettingsGroup title="Standard challans">
+          {Object.entries(FIXED_CHALLAN_NAMES)
+            .filter(([id]) => access.view || id === "job_work")
+            .map(([id, name]) => (
+              <SettingsOpenRow
+                key={id}
+                label={name}
+                hint={<TextBar className="w-24" />}
+                waiting
+              />
+            ))}
+        </SettingsGroup>
+        {access.view && (custom > 0 || access.edit) && (
+          <SettingsGroup title="Custom challans">
+            {Array.from({ length: custom }, (_, index) => (
+              <SettingsOpenRow
+                key={index}
+                label={<TextBar className="w-36" />}
+                hint={<TextBar className="w-24" />}
+                waiting
+              />
+            ))}
+            {access.edit && <SettingsAddRow label="Add custom challan" />}
+          </SettingsGroup>
+        )}
+      </div>
+    );
+  const fixed = isFixedChallan(challan);
+  return (
+    <div
+      className="settings-stack"
+      role="status"
+      aria-label="Loading challan settings…"
+    >
+      <p className="settings-pane-title">
+        {challan === "new" ? (
+          "Add custom challan"
+        ) : fixed ? (
+          FIXED_CHALLAN_NAMES[challan]
+        ) : (
+          <TextBar className="w-48" />
+        )}
+      </p>
+      <SettingsGroup hint={challan === "new" ? undefined : CHALLAN_HINT}>
+        {!fixed && field("Name", true)}
+        <NumberingRowsSkeleton nextLabel="Prints as" />
+      </SettingsGroup>
+    </div>
+  );
+}
+
 const control = <Skeleton shape="pill" className="h-(--control-h) w-32" />;
 
 /** Each Settings pane before its code arrives: its own headings, labels and
  *  rows, with a bar only where a value or control will stand. */
-export function SettingsPaneSkeleton({ pane }: { pane: SettingsSection }) {
+export function SettingsPaneSkeleton({
+  pane,
+  challan = null,
+}: {
+  pane: SettingsSection;
+  /** The challan whose settings are on their way. */
+  challan?: string | null;
+}) {
   const phone = useFormFactor();
   const user = useAuth((state) => state.user);
   const hapticsEnabled = isHapticsEnabled();
@@ -374,6 +578,14 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsSection }) {
   const rememberedStartup = bridge ? readRememberedStartup() : null;
   const hapticsSupported = supportsHaptics();
   switch (pane) {
+    case "orders":
+      return (
+        <SettingsGroup hint={ORDER_NUMBER_HINT}>
+          <NumberingRowsSkeleton nextLabel="Next order" />
+        </SettingsGroup>
+      );
+    case "challans":
+      return <ChallanSettingsSkeleton challan={challan} />;
     case "appearance":
       return (
         <SettingsGroup>
@@ -419,6 +631,8 @@ export function SettingsPaneSkeleton({ pane }: { pane: SettingsSection }) {
           <KeyboardShortcutsGroup />
         </div>
       );
+    case "printing":
+      return <PrintStationSkeleton />;
     case "updates":
       return (
         <SettingsGroup>

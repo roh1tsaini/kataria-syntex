@@ -1,4 +1,4 @@
-/** How the firm numbers its orders, as the forms and Order settings read it. */
+/** How the firm numbers its orders, as the forms and Settings read it. */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@kataria-syntex/app-core/api";
 import { formatOperationNumber } from "@kataria-syntex/shared/challan-core";

@@ -24,9 +24,12 @@ const SCREENS: { name: string; path: string }[] = [
   { name: "New order", path: "/orders?task=new" },
   { name: "New challan", path: "/challans?task=new" },
   { name: "New job work", path: "/challans?task=new&type=job_work" },
-  { name: "Challan types", path: "/challans?task=types" },
-  { name: "Challan type view", path: "/challans?task=types,type:delivery" },
-  { name: "Challan type", path: "/challans?task=types,type-edit:delivery" },
+  { name: "Order settings", path: "/settings?section=orders" },
+  { name: "Challan settings", path: "/settings?section=challans" },
+  {
+    name: "One challan's settings",
+    path: "/settings?section=challans&challan=delivery",
+  },
   {
     name: "Tare item view",
     path: "/masters?list=tare_item&task=view:test-tube",

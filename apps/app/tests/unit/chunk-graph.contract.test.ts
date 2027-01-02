@@ -62,6 +62,7 @@ const KNOWN_PREFIXES = [
   "vendor-overlay-dialog",
   "vendor-overlay-drawer",
   "vendor-overlay-select",
+  "vendor-overlay-combobox",
   "vendor-overlay-menu",
   "vendor-overlay-shared",
   "vendor-overlay-positioning",
@@ -148,6 +149,17 @@ test("overlay families do not import each other except drawer -> dialog", () => 
     "vendor-overlay-menu",
   ])
     expect(select.has(forbidden)).toBe(false);
+
+  const combobox = importsPrefixes("vendor-overlay-combobox");
+  for (const family of [dialog, select])
+    expect(family.has("vendor-overlay-combobox")).toBe(false);
+  for (const forbidden of [
+    "vendor-overlay-dialog",
+    "vendor-overlay-drawer",
+    "vendor-overlay-select",
+    "vendor-overlay-menu",
+  ])
+    expect(combobox.has(forbidden)).toBe(false);
 
   const menu = importsPrefixes("vendor-overlay-menu");
   expect(menu.has("vendor-overlay-shared")).toBe(true);
@@ -285,6 +297,7 @@ test("the sign-in first paint ships no overlay, form, motion, Zod or register qu
     "vendor-overlay-dialog",
     "vendor-overlay-drawer",
     "vendor-overlay-select",
+    "vendor-overlay-combobox",
     "vendor-overlay-menu",
     "vendor-ui-overlays",
     "ui-form-fields",
@@ -300,6 +313,23 @@ test("the sign-in first paint ships no overlay, form, motion, Zod or register qu
   const loaded = firstPaint("index.html");
   expect(loadedFrom(loaded, ["vendor-react"])).not.toEqual([]);
   expect(loadedFrom(loaded, heavy)).toEqual([]);
+});
+
+// The first page of every day, on a phone as well: it lists orders and opens
+// its forms later, so nothing of a form may come with it.
+test("Home loads without form fields, comboboxes or the record schemas", () => {
+  const home = [...closure(chunkName("home"))];
+  expect(loadedFrom(home, ["vendor-virtual"])).not.toEqual([]);
+  for (const group of [
+    "vendor-zod",
+    "vendor-overlay-combobox",
+    "ui-form-fields",
+    "register-queries",
+    "return-sheet",
+  ]) {
+    expect(loadedFrom([...chunks.keys()], [group]), group).not.toEqual([]);
+    expect(loadedFrom(home, [group]), group).toEqual([]);
+  }
 });
 
 test("the WhatsApp surfaces load without the business app shell", () => {

@@ -128,7 +128,7 @@
   .history-head {
     position: sticky;
     z-index: calc(var(--z-base) + 2);
-    inset-block-start: 0;
+    inset-block-start: calc(var(--register-pin-h, 0px) + var(--border-w));
     display: grid;
     height: var(--table-head-h);
     align-items: center;
@@ -138,5 +138,18 @@
     color: var(--table-head-ink);
     font-size: var(--text-dense);
     font-weight: 500;
+  }
+}
+
+/* The heading row shows from 44rem inside the card, so the card's edge over it
+   and the layer above the page's edge fade start there too. */
+@container register-section (width >= calc(44rem + 2px)) {
+  .register-cap[data-layout="logs"] {
+    display: block;
+  }
+
+  .history-table {
+    position: relative;
+    z-index: calc(var(--z-base) + 1);
   }
 }

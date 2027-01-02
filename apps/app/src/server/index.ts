@@ -26,6 +26,7 @@ import { apiError } from "./lib/api-error";
 import { versionGate } from "./lib/version-gate";
 import { telegramRoute } from "./routes/telegram";
 import { diagnosticsRoute } from "./routes/diagnostics";
+import { printRoute } from "./routes/print";
 import { aiRoute } from "./routes/ai";
 import { mcpRoute } from "./routes/mcp";
 import { diagnosticRoute, reportFailure } from "./lib/diagnostic-alert";
@@ -136,6 +137,7 @@ app.route("/api/recycle-bin", recycleBinRoute);
 app.route("/api/history", historyRoute);
 app.route("/api/users", usersRoute);
 app.route("/api/diagnostics", diagnosticsRoute);
+app.route("/api/print", printRoute);
 app.route("/api/ai", aiRoute);
 // AI apps: their own sign-in and address, outside the version gate.
 app.route("/", mcpRoute);

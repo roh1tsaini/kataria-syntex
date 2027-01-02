@@ -1,11 +1,17 @@
 import { PencilLine } from "lucide-react";
 import { CHALLAN_SHEET } from "@/lib/pdf/pdf-file";
 import { pdfShareTargets } from "@/lib/platform";
-import { ChallanPaneSwitch } from "@/ui/components/challan-pane-switch";
+import {
+  ChallanPaneSwitch,
+  PaneSelectFrame,
+  type ChallanPane,
+} from "@/ui/components/challan-pane-switch";
 import { DotsButton } from "@/ui/components/dots-button";
 import { PdfPageSkeleton } from "@/ui/components/pdf-page-skeleton";
 import { Button } from "@/ui/components/ui/button";
 import { useAccess } from "@/ui/hooks/use-access";
+
+const PAPERS: readonly ChallanPane[] = ["challan", "branded", "plain"];
 
 /** `ChallanPaperPage` while the record or its code loads. */
 export function ChallanPaperSkeleton({
@@ -16,7 +22,7 @@ export function ChallanPaperSkeleton({
 }: {
   title?: string;
   jobWork?: boolean;
-  /** Opened from the record's own view, so there is no switch and no Edit. */
+  /** Opened from the record's own view, so there is no Details and no Edit. */
   only?: boolean;
   onBack: () => void;
 }) {
@@ -39,7 +45,17 @@ export function ChallanPaperSkeleton({
           </Button>
         )
       }
-      switcher={!only && <ChallanPaneSwitch value="paper" />}
+      switcher={(place) =>
+        place === "select" ? (
+          <PaneSelectFrame value="challan" />
+        ) : (
+          <ChallanPaneSwitch
+            place={place}
+            value="challan"
+            panes={only ? PAPERS : [...PAPERS, "details"]}
+          />
+        )
+      }
     />
   );
 }

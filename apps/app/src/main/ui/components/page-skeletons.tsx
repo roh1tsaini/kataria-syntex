@@ -10,13 +10,11 @@ import { warmLater } from "@/lib/warm-code";
 import {
   Suspense,
   useContext,
-  useRef,
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
-import { Info, Plus, Search, Settings } from "lucide-react";
+import { Info, Plus, Search } from "lucide-react";
 import {
   MASTER_LISTS,
   type MasterKind,
@@ -32,11 +30,8 @@ import { WorkTabIdContext } from "@/ui/lib/tab-work-state";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import { HomeGreeting } from "@/ui/components/home-greeting";
 import { PageHeader } from "@/ui/components/page-header";
-import {
-  PagePrimaryAction,
-  PhonePrimaryActionHostContext,
-} from "@/ui/components/page-primary-action";
-import { CloseButton } from "@/ui/components/icon-button";
+import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { Skeleton } from "@/ui/components/motion";
 import {
   HistoryRowsSkeleton,
@@ -74,7 +69,12 @@ import { ColorRecipeViewControl } from "@/ui/components/color-recipe-view-contro
 import {
   SettingsPaneSkeleton,
   SettingsSectionList,
+  FirmSelectFrame,
+  isFirmSection,
+  settingsChallanOf,
   settingsSectionLabel,
+  settingsSectionOf,
+  startingSettingsSection,
   useSettingsSections,
   type SettingsSection,
 } from "@/ui/components/settings-rows-skeleton";
@@ -83,7 +83,6 @@ import { Button } from "@/ui/components/ui/button";
 import {} from "@/ui/components/ui/card";
 import {} from "lucide-react";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
-import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 import "@/ui/components/shell.css";
 import "@/ui/components/work-tabs.css";
 import "@/ui/components/process-overview.css";
@@ -97,67 +96,15 @@ import "@/ui/styles/download.css";
  * headings and control shapes), so the handoff never shifts geometry.
  */
 
-/**
- * The page header every route skeleton renders for real: the loaded page's
- * own `PageHeader` element (same element, same classes) with the route's
- * real title and a disabled copy of its real primary action, so the header
- * the boot paints is the header the page lands on.
- */
-function BootSettingsButton({ label }: { label: string }) {
-  const phone = useFormFactor();
-  const host = useContext(PhonePrimaryActionHostContext);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const floats = phone && host !== null;
-  useMoreFabOffset(floats, host, triggerRef);
-  const button = (
-    <Button
-      ref={triggerRef}
-      type="button"
-      variant="outline"
-      size="icon"
-      shape="circle"
-      data-place="bar"
-      className={floats ? "dots-button more-menu-fab" : "dots-button"}
-      aria-label={label}
-      disabled
-    >
-      <Settings aria-hidden />
-    </Button>
-  );
-  return floats && host ? createPortal(button, host) : button;
-}
-
-function StaticPageActions({
-  settings,
-  action,
-}: {
-  settings?: string;
-  action?: string;
-}) {
-  const phone = useFormFactor();
-  const host = useContext(PhonePrimaryActionHostContext);
-  const capsule = action && (
+/** The page's main button while the page loads. */
+function StaticPageAction({ label }: { label: string }) {
+  return (
     <PagePrimaryAction
       type="button"
       disabled
       icon={<Plus aria-hidden />}
-      label={action}
+      label={label}
     />
-  );
-  const gear = settings && <BootSettingsButton label={settings} />;
-  if (!gear) return capsule ?? null;
-  if (phone && host && capsule)
-    return (
-      <>
-        {gear}
-        {capsule}
-      </>
-    );
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      {gear}
-      {capsule}
-    </div>
   );
 }
 
@@ -170,7 +117,6 @@ function RegisterPageSkeleton({
   title,
   label,
   className,
-  settings,
   action,
   toolbar,
   children,
@@ -179,17 +125,13 @@ function RegisterPageSkeleton({
   /** What is loading, for a screen reader. */
   label: string;
   className?: string;
-  /** The label of the gear the loaded page has. */
-  settings?: string;
   /** The main button's label. */
   action?: string;
   toolbar: Omit<ComponentProps<typeof PendingRegisterToolbar>, "actions">;
   children: ReactNode;
 }) {
   const wide = useWideLayout();
-  const actions = (action || settings) && (
-    <StaticPageActions settings={settings} action={action} />
-  );
+  const actions = action && <StaticPageAction label={action} />;
   return (
     <PageLayout role="status" aria-label={label}>
       <PageHeader title={title} action={wide ? undefined : actions} />
@@ -246,9 +188,9 @@ function HomeSkeleton() {
         aria-label="Loading Home…"
       >
         <PageHeader title="Home" />
-        <HomeGreeting />
+        {!(phone && orders) && <HomeGreeting />}
         {orders ? (
-          <>
+          <section className="register-section home-section">
             <PendingRegisterToolbar
               title="Home"
               searchLabel="Search orders"
@@ -258,9 +200,13 @@ function HomeSkeleton() {
               hideCount={threeColumns}
               lead={
                 !threeColumns ? (
-                  <HomeLaneChipsSkeleton active={activeLane} />
+                  <>
+                    {phone && <HomeGreeting />}
+                    <HomeLaneChipsSkeleton active={activeLane} />
+                  </>
                 ) : undefined
               }
+              pinLead
               countEnd={
                 phone &&
                 selectable &&
@@ -272,7 +218,6 @@ function HomeSkeleton() {
               }
             />
             <HomeLanesSkeleton
-              canAct={{ to_send: send, at_worker: send, ready: deliver }}
               selectable={selectable}
               activeLane={activeLane}
               threeColumns={threeColumns}
@@ -282,7 +227,7 @@ function HomeSkeleton() {
                 makeOrder: ordersEdit,
               }}
             />
-          </>
+          </section>
         ) : (
           <RegisterCard>
             <EmptyLoading />
@@ -304,9 +249,11 @@ function HomeSkeleton() {
 function SettingsWindowSkeleton({
   sections,
   selected,
+  challan,
 }: {
   sections: SettingsSection[];
   selected: SettingsSection;
+  challan: string | null;
 }) {
   useWindowHandoff("loading");
   return (
@@ -321,6 +268,9 @@ function SettingsWindowSkeleton({
         aria-hidden
       >
         <header className="settings-dialog-header">
+          {challan && (
+            <BackButton label="Back to Challans" surface="overlay" disabled />
+          )}
           <h2
             data-slot="dialog-title"
             className="settings-dialog-title font-heading text-(length:--text-title) leading-(--leading-heading) font-semibold tracking-(--tracking-section)"
@@ -336,6 +286,7 @@ function SettingsWindowSkeleton({
           >
             {settingsSectionLabel(selected)}
           </h1>
+          {isFirmSection(selected) && <FirmSelectFrame />}
           <CloseButton
             label="Close settings"
             className="settings-dialog-close"
@@ -374,12 +325,14 @@ function SettingsWindowSkeleton({
               )}
             />
           </nav>
-          <section
-            className="settings-dialog-pane"
-            aria-labelledby="settings-section-title"
-          >
-            <SettingsPaneSkeleton pane={selected} />
-          </section>
+          <div className="settings-dialog-main">
+            <section
+              className="settings-dialog-pane"
+              aria-labelledby="settings-section-title"
+            >
+              <SettingsPaneSkeleton pane={selected} challan={challan} />
+            </section>
+          </div>
         </div>
       </div>
     </>
@@ -391,14 +344,19 @@ function SettingsWindowSkeleton({
  */
 function SettingsSectionPageSkeleton({
   section,
+  challan,
 }: {
   section: SettingsSection;
+  challan: string | null;
 }) {
   const [, setParams] = useSearchParams();
   // The phone header shows Back, not the menu, from the first paint.
   useShellBackAction({
-    onBack: () => setParams({}, { replace: true }),
-    label: "Back to Settings",
+    onBack: () =>
+      setParams(challan ? { section } : {}, {
+        replace: true,
+      }),
+    label: challan ? "Back to Challans" : "Back to Settings",
   });
   return (
     <PageLayout
@@ -410,8 +368,9 @@ function SettingsSectionPageSkeleton({
       <div className="settings-page-heading" aria-hidden>
         <PageHeader title={settingsSectionLabel(section)} place="Settings" />
       </div>
+      {isFirmSection(section) && <FirmSelectFrame />}
       <div className="settings-pane">
-        <SettingsPaneSkeleton pane={section} />
+        <SettingsPaneSkeleton pane={section} challan={challan} />
       </div>
     </PageLayout>
   );
@@ -422,19 +381,23 @@ function SettingsSkeleton() {
   const [params] = useSearchParams();
   const sections = useSettingsSections();
   // A deep link names one section; an unknown id resolves exactly as the
-  // loaded page does: wide keeps Appearance selected, phone shows the index.
-  const active = sections.find((id) => id === params.get("section")) ?? null;
+  // loaded page does: wide opens the last section, phone shows the index.
+  const active = settingsSectionOf(sections, params);
+  const selected = active ?? startingSettingsSection(sections);
+  const challan = settingsChallanOf(active, params);
   if (!phone) {
     return (
       <div role="status" aria-label="Loading Settings…">
         <SettingsWindowSkeleton
           sections={sections}
-          selected={active ?? "appearance"}
+          selected={selected}
+          challan={challan}
         />
       </div>
     );
   }
-  if (active) return <SettingsSectionPageSkeleton section={active} />;
+  if (active)
+    return <SettingsSectionPageSkeleton section={active} challan={challan} />;
   return (
     <PageLayout
       width="compact"
@@ -588,7 +551,6 @@ function OrdersSkeleton() {
     <RegisterPageSkeleton
       title="Orders"
       label="Loading orders…"
-      settings={edit ? "Order settings" : undefined}
       action={edit ? "New order" : undefined}
       toolbar={{
         title: "Orders",
@@ -688,7 +650,6 @@ function ChallansSkeleton() {
     <RegisterPageSkeleton
       title="Challans"
       label="Loading challans…"
-      settings="Challan settings"
       action={canEdit ? "New challan" : undefined}
       toolbar={{
         title: "Challans",

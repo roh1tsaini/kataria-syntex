@@ -187,12 +187,6 @@ test("Home asks for the oldest orders first and exposes one next action per card
   await expect(
     toSend.locator(".board-card[data-row-id]").first(),
   ).toContainText("ORD-10");
-  await expect(
-    toSend
-      .locator(".board-card[data-row-id]")
-      .first()
-      .getByRole("link", { name: "Send" }),
-  ).toHaveAttribute("href", "/challans?task=new&type=job_work&rows=row-urgent");
 
   if (isMobile) {
     await page
@@ -202,9 +196,6 @@ test("Home asks for the oldest orders first and exposes one next action per card
   }
   const atWorker = page.getByRole("region", { name: "With job worker" });
   await expect(atWorker.locator(".home-lane-count")).toHaveText("1");
-  await expect(
-    atWorker.getByRole("button", { name: "Mark returned" }),
-  ).toBeVisible();
 
   if (isMobile) {
     await page
@@ -214,10 +205,6 @@ test("Home asks for the oldest orders first and exposes one next action per card
   }
   const ready = page.getByRole("region", { name: "Ready to deliver" });
   await expect(ready.locator(".home-lane-count")).toHaveText("1");
-  await expect(ready.getByRole("link", { name: "Deliver" })).toHaveAttribute(
-    "href",
-    "/challans?task=new&type=delivery&rows=row-ready",
-  );
 });
 
 test("empty Home shows the three first steps with links", async ({ page }) => {

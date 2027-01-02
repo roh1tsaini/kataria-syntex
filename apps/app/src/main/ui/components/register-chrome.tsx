@@ -24,6 +24,7 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { usePinnedRows } from "@/ui/hooks/use-pinned-rows";
 import { cn } from "@/ui/lib/cn";
 
 export function RegisterCardHeader({
@@ -160,15 +161,19 @@ export function RegisterCard({
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      className={cn(
-        "ui-register min-w-0 overflow-clip rounded-(--radius-surface) border border-border bg-clip-padding bg-card",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </div>
+    <>
+      {/* The card's top edge over its pinned heading row (screens.css). */}
+      <div className="register-cap" aria-hidden />
+      <div
+        className={cn(
+          "ui-register min-w-0 overflow-clip rounded-(--radius-surface) border border-border bg-clip-padding bg-card",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -215,6 +220,7 @@ export function PendingRegisterToolbar({
   sortChars = sortLabel.length,
   actions,
   lead,
+  pinLead = false,
   figures,
   hideCount = false,
   countEnd,
@@ -242,6 +248,8 @@ export function PendingRegisterToolbar({
   actions?: ReactNode;
   /** Chips that sit above the control line at every width. */
   lead?: ReactNode;
+  /** Keeps the chips pinned with the control line on a PC. */
+  pinLead?: boolean;
   /** Figures strip, summary table or one-line note between the control line
    *  and the count line. */
   figures?: ReactNode;
@@ -254,6 +262,7 @@ export function PendingRegisterToolbar({
   range?: { label: string; value: DateRange };
 }) {
   const phone = useFormFactor();
+  const pinnedRef = usePinnedRows(phone);
   const rangeControl = range && (
     <DateRangePicker {...range} onChange={() => {}} disabled />
   );
@@ -283,100 +292,108 @@ export function PendingRegisterToolbar({
       {showFilters ? <ListFilter aria-hidden /> : <ArrowDownUp aria-hidden />}
     </Button>
   );
+  const leadRow = lead && <div className="register-lead">{lead}</div>;
   return (
     <div
-      className="register-tools"
+      ref={phone ? pinnedRef : undefined}
+      className="register-tools phone-pinned"
       aria-hidden
-      data-has-actions={actions ? "true" : undefined}
-      data-has-lead={lead ? "true" : undefined}
     >
-      {lead && <div className="register-lead">{lead}</div>}
-      <div className="register-heading">
-        <h2>{title}</h2>
-        {actions && <div className="register-heading-actions">{actions}</div>}
-      </div>
-      {phone && (
-        <>
-          {/* The hidden anchor ties the disabled circle to this loading page,
+      {!pinLead && leadRow}
+      <div
+        ref={phone ? undefined : pinnedRef}
+        className="register-bar"
+        data-has-actions={actions ? "true" : undefined}
+        data-has-lead={pinLead && lead ? "true" : undefined}
+      >
+        {pinLead && leadRow}
+        <div className="register-heading">
+          <h2>{title}</h2>
+          {actions && <div className="register-heading-actions">{actions}</div>}
+        </div>
+        {phone && (
+          <>
+            {/* The hidden anchor ties the disabled circle to this loading page,
               so the circle only portals while this skeleton is the one on
               screen. */}
-          <span
-            ref={filterAnchorRef}
-            className="mobile-filter-action-anchor"
-            aria-hidden="true"
-            hidden
-          />
-          {filterHost && filterVisible && (showFilters || showSort)
-            ? createPortal(phoneFilterCircle, filterHost)
-            : null}
-        </>
-      )}
-      {!phone && (
-        <div
-          className="register-toolbar"
-          data-loading=""
-          aria-busy="true"
-          style={{ "--register-sort-ch": sortChars } as CSSProperties}
-        >
-          <InputGroup className="register-search" role="search">
-            <InputGroupAddon align="inline-start">
-              <Search aria-hidden />
-            </InputGroupAddon>
-            <InputGroupInput
-              type="search"
-              aria-label={searchLabel}
-              placeholder={placeholder}
-              value=""
-              onChange={() => {}}
-              autoComplete="off"
-              spellCheck={false}
-              disabled
+            <span
+              ref={filterAnchorRef}
+              className="mobile-filter-action-anchor"
+              aria-hidden="true"
+              hidden
             />
-          </InputGroup>
-          {rangeControl}
-          {showFilters && (
-            <Button
-              type="button"
-              variant="outline"
-              className="register-filter-button"
-              aria-label="Filters"
-              aria-haspopup="dialog"
-              aria-expanded={false}
-              disabled
-            >
-              <ListFilter aria-hidden />
-              Filters
-            </Button>
-          )}
-          {showSort && (
-            <button
-              type="button"
-              data-slot="select-trigger"
-              data-size="default"
-              data-layout="content"
-              className={cn(SELECT_TRIGGER_CLASS, "register-sort-picker")}
-              aria-label="Sort records"
-              disabled
-            >
-              <ArrowDownUp
-                className="size-(--icon-size) text-muted-foreground"
-                aria-hidden
+            {filterHost && filterVisible && (showFilters || showSort)
+              ? createPortal(phoneFilterCircle, filterHost)
+              : null}
+          </>
+        )}
+        {!phone && (
+          <div
+            className="register-toolbar"
+            data-loading=""
+            aria-busy="true"
+            style={{ "--register-sort-ch": sortChars } as CSSProperties}
+          >
+            <InputGroup className="register-search" role="search">
+              <InputGroupAddon align="inline-start">
+                <Search aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                aria-label={searchLabel}
+                placeholder={placeholder}
+                value=""
+                onChange={() => {}}
+                autoComplete="off"
+                spellCheck={false}
+                disabled
               />
-              <span
-                data-slot="select-value"
-                className="ui-select-value flex flex-1 text-left"
+            </InputGroup>
+            {rangeControl}
+            {showFilters && (
+              <Button
+                type="button"
+                variant="outline"
+                className="register-filter-button"
+                aria-label="Filters"
+                aria-haspopup="dialog"
+                aria-expanded={false}
+                disabled
               >
-                {sortLabel}
-              </span>
-              <ChevronDown
-                className="ui-trigger-chevron text-muted-foreground size-(--icon-size)"
-                aria-hidden
-              />
-            </button>
-          )}
-          {viewControl}
-        </div>
-      )}
+                <ListFilter aria-hidden />
+                Filters
+              </Button>
+            )}
+            {showSort && (
+              <button
+                type="button"
+                data-slot="select-trigger"
+                data-size="default"
+                data-layout="content"
+                className={cn(SELECT_TRIGGER_CLASS, "register-sort-picker")}
+                aria-label="Sort records"
+                disabled
+              >
+                <ArrowDownUp
+                  className="size-(--icon-size) text-muted-foreground"
+                  aria-hidden
+                />
+                <span
+                  data-slot="select-value"
+                  className="ui-select-value flex flex-1 text-left"
+                >
+                  {sortLabel}
+                </span>
+                <ChevronDown
+                  className="ui-trigger-chevron text-muted-foreground size-(--icon-size)"
+                  aria-hidden
+                />
+              </button>
+            )}
+            {viewControl}
+          </div>
+        )}
+      </div>
       {figures && <div className="register-figures">{figures}</div>}
       {!hideCount && (
         <PendingStatusLine

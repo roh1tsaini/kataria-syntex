@@ -442,9 +442,7 @@ export function WorkTabBar({
     if (!trigger) return null;
     const rect = trigger.getBoundingClientRect();
     const entries: WhatsAppMenuEntry[] = [];
-    for (const section of sectionsFor(useAuth.getState().user, {
-      downloads: true,
-    })) {
+    for (const section of sectionsFor(useAuth.getState().user)) {
       entries.push({ type: "group-label", label: section.title });
       for (const item of section.items) {
         entries.push({

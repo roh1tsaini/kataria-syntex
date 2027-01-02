@@ -12,17 +12,32 @@ import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 /** The actions that stand in the heading row. The others are in the menu. */
 export type HeadingActions = "all" | "print" | "none";
 
-/** The narrowest work area, at the normal text size, that holds the number, the
- *  switch and these actions on one line. */
-const ROOM_FOR = { all: 880, print: 660 };
+/** Where the page's switch stands: whole in the heading row, folded into one
+ *  select there, or over the paper on a phone. */
+export type SwitchPlace = "row" | "select" | "phone";
+
+type HeadingRoom = { inRow: HeadingActions; switchPlace: SwitchPlace };
+
+/** The narrowest work area, at the normal text size, that holds the number and
+ *  these on one line: everything with the whole switch, then with the select,
+ *  then without Share. The switch folds before any button goes. */
+const ROOM_FOR = { switch: 1180, all: 920, print: 700 };
+
+const roomIn = (width: number): HeadingRoom => ({
+  switchPlace: width >= ROOM_FOR.switch ? "row" : "select",
+  inRow:
+    width >= ROOM_FOR.all ? "all" : width >= ROOM_FOR.print ? "print" : "none",
+});
+
+const PHONE_ROOM: HeadingRoom = { inRow: "all", switchPlace: "phone" };
 
 /** Opens the next page with the answer of the last one. */
-let lastRoom: HeadingActions = "all";
+let lastRoom = roomIn(Infinity);
 
 /** What fits beside the title on a PC. A phone has its own bar. */
-export function useHeadingActions(
+export function useHeadingRoom(
   pageRef: RefObject<HTMLElement | null>,
-): HeadingActions {
+): HeadingRoom {
   const wide = useWideLayout();
   const [room, setRoom] = useState(lastRoom);
   useLayoutEffect(() => {
@@ -35,13 +50,12 @@ export function useHeadingActions(
         Number.parseFloat(
           getComputedStyle(page).getPropertyValue("--text-scale"),
         ) || 1;
-      const fits = width / Math.max(1, scale);
-      lastRoom =
-        fits >= ROOM_FOR.all
-          ? "all"
-          : fits >= ROOM_FOR.print
-            ? "print"
-            : "none";
+      const next = roomIn(width / Math.max(1, scale));
+      if (
+        next.inRow !== lastRoom.inRow ||
+        next.switchPlace !== lastRoom.switchPlace
+      )
+        lastRoom = next;
       setRoom(lastRoom);
     };
     measure();
@@ -49,7 +63,7 @@ export function useHeadingActions(
     observer.observe(page);
     return () => observer.disconnect();
   }, [pageRef, wide]);
-  return wide ? room : "all";
+  return wide ? room : PHONE_ROOM;
 }
 
 /**

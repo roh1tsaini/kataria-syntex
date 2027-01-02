@@ -718,6 +718,7 @@ export function MastersPage() {
           >
             <RegisterToolbar
               title={list.label}
+              criteriaKey={viewKey}
               loading={records === null && !error}
               error={Boolean(error && records === null)}
               count={firstPage?.count}

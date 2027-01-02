@@ -380,11 +380,6 @@ test("no horizontal page scroll with 8 challans, and the form never asks what on
     innerWidth: window.innerWidth,
   }));
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
-
-  await page.goto("/challans?task=types,type-new");
-  const form = page.locator('[data-work-page="challan-type"]');
-  await expect(form).toBeVisible();
-  await expect(form.getByText("Type", { exact: true })).toHaveCount(0);
 });
 
 test("first visit shows the two fixed chips at once and sends no unfiltered request", async ({
@@ -643,4 +638,24 @@ test("the two fixed chips show at zero in a firm with no challan", async ({
     "aria-pressed",
     "true",
   );
+});
+
+test("New challan opens on the chip in view, and from Drafts on the last one", async ({
+  page,
+}) => {
+  await page.goto("/challans");
+  const create = page.getByRole("button", { name: "New challan", exact: true });
+  const delivery = page.locator('[data-work-page="challan-form"]');
+  const jobWork = page.locator('[data-work-page="job-work-form"]');
+  const openFrom = async (chip: string, form: typeof delivery) => {
+    await chipButton(page, chip).click();
+    await create.click();
+    await expect(form).toBeVisible();
+    await page.goBack();
+    await expect(form).toBeHidden();
+  };
+  await openFrom("Job Work Delivery Challan", jobWork);
+  await openFrom("Delivery Challan", delivery);
+  await openFrom("Job Work Delivery Challan", jobWork);
+  await openFrom("Drafts", jobWork);
 });

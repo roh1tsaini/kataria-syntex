@@ -1,4 +1,4 @@
-import { CloseButton } from "@/ui/components/icon-button";
+import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import {
   Suspense,
@@ -9,13 +9,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
 } from "react";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useSearchParams,
-} from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { LogOut, PencilLine, RotateCw, Search, X } from "lucide-react";
 import { lazyRoute } from "@/lib/lazy-route";
 import { warmLater } from "@/lib/warm-code";
@@ -25,6 +23,7 @@ import {
   DEVICE_PERMISSIONS,
   useDevicePermissions,
 } from "@/lib/device-permissions";
+import { isFixedChallan } from "@kataria-syntex/shared/challan-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
@@ -39,13 +38,27 @@ import { useConfirm } from "@/ui/components/confirm-dialog";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
+import { ScreenNotice } from "@/ui/components/screen-notice";
+import { WorkPageActions } from "@/ui/components/work-page-actions";
+import type {
+  SettingsBar,
+  SettingsFrame,
+} from "@/ui/components/settings-business";
 import {
+  FIRMS_LIST,
+  FirmSelectFrame,
   KeyboardShortcutsGroup,
   readRememberedStartup,
+  RESTART_LABEL,
   SettingsPaneSkeleton,
   SettingsSectionList,
   accountFacts,
+  isFirmSection,
+  rememberSettingsSection,
+  settingsChallanOf,
   settingsSectionLabel,
+  settingsSectionOf,
+  startingSettingsSection,
   startupHint,
   useSettingsSections,
   type SettingsSection,
@@ -62,7 +75,6 @@ import {
 } from "@/ui/components/settings-group";
 import { reducedMotionList } from "@/ui/lib/motion";
 import { nearestScrollContainer } from "@/ui/lib/scroll-container";
-import { anyTabHasUnsavedWork } from "@/ui/lib/tab-work-state";
 import {
   Dialog,
   DialogClose,
@@ -70,10 +82,22 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { Kbd } from "@/ui/components/ui/kbd";
+import { OPENED_FROM, openedFrom } from "@/ui/lib/opened-from";
 import { noDragStyle } from "@/ui/components/title-bar";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { SettingsReturnContext } from "@/ui/hooks/use-settings-navigation";
-import { hasPendingSave } from "@/ui/lib/save-guard";
+import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
+import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
+import {
+  anyTabHasUnsavedWork,
+  WorkTabIdContext,
+} from "@/ui/lib/tab-work-state";
+import { useMasters } from "@/store/masters";
+import { Button } from "@/ui/components/ui/button";
+import {
+  PrintStationSettings,
+  STATION_LABEL,
+} from "@/ui/components/print-station-settings";
 import { Switch } from "@/ui/components/ui/switch";
 import "./shell.css";
 
@@ -117,6 +141,21 @@ const AiConnectionsPanel = lazyRoute(() =>
   })),
 );
 warmLater(AiConnectionsPanel.preload);
+const loadBusiness = () => import("@/ui/components/settings-business");
+const OrdersPane = lazyRoute(() =>
+  loadBusiness().then((m) => ({ default: m.OrdersPane })),
+);
+const ChallansPane = lazyRoute(() =>
+  loadBusiness().then((m) => ({ default: m.ChallansPane })),
+);
+warmLater(ChallansPane.preload);
+warmLater(OrdersPane.preload);
+const SettingsFirmSelect = lazyRoute(() =>
+  import("@/ui/components/settings-firm-select").then((m) => ({
+    default: m.SettingsFirmSelect,
+  })),
+);
+warmLater(SettingsFirmSelect.preload);
 const prefetchQrApproveDialog = () => {
   void QrApproveDialog.preload().catch(() => {});
 };
@@ -499,8 +538,291 @@ function DevicesPane() {
   );
 }
 
-function PaneBody({ id }: { id: SettingsSection }) {
+/** The firm whose settings are shown: the one in use, until another is picked
+ *  here. Nothing outside Settings follows it. */
+function useSettingsFirm() {
+  const firms = useMasters((state) => state.companies);
+  const loaded = useMasters((state) => state.companiesLoaded);
+  const inUse = useMasters((state) => state.activeCompanyId);
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    if (loaded) rememberLoadedRows(FIRMS_LIST, firms.length);
+  }, [loaded, firms.length]);
+  return {
+    firms,
+    loaded,
+    firm: firms.find((row) => row.id === picked)?.id ?? inUse,
+    pick: setPicked,
+  };
+}
+type SettingsFirm = ReturnType<typeof useSettingsFirm>;
+
+/** Which firm it is, for the sections that belong to one. */
+function FirmSelect({
+  section,
+  firm,
+  onPick,
+}: {
+  section: SettingsSection | null;
+  firm: SettingsFirm;
+  onPick: (firm: string) => void;
+}) {
+  if (!isFirmSection(section)) return null;
+  const value = firm.firm;
+  if (!firm.loaded || !value) return <FirmSelectFrame />;
+  if (firm.firms.length < 2) return null;
+  return (
+    <Suspense fallback={<FirmSelectFrame />}>
+      <SettingsFirmSelect firms={firm.firms} value={value} onChange={onPick} />
+    </Suspense>
+  );
+}
+
+/** A section of one firm, once the firms are known. */
+function FirmPane({
+  firm,
+  skeleton,
+  children,
+}: {
+  firm: SettingsFirm;
+  skeleton: ReactNode;
+  children: (companyId: string) => ReactNode;
+}) {
+  const ready = firm.loaded || firm.firm !== null;
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    setFailure(null);
+    useMasters
+      .getState()
+      .load()
+      .catch((cause: unknown) => {
+        if (live) setFailure({ cause });
+      });
+    return () => {
+      live = false;
+    };
+  }, [ready, attempt]);
+  if (firm.firm)
+    return <Suspense fallback={skeleton}>{children(firm.firm)}</Suspense>;
+  if (ready)
+    return <ScreenNotice>Add a company in Masters first.</ScreenNotice>;
+  if (!failure) return skeleton;
+  return (
+    <ScreenNotice
+      tone="error"
+      action={
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setAttempt((value) => value + 1)}
+        >
+          Try again
+        </Button>
+      }
+    >
+      {friendlyError(failure.cause, "Could not load your companies.")}
+    </ScreenNotice>
+  );
+}
+
+/**
+ * What the window and the phone page share: where the address leads, the firm
+ * shown, and the one way out of an open form.
+ */
+function useSettingsPlace(section: SettingsSection | null) {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const firm = useSettingsFirm();
+  const challan = settingsChallanOf(section, params);
+  const [bar, setBar] = useState<SettingsBar | null>(null);
+  const guardRef: SettingsFrame["guardRef"] = useRef(null);
+  const rootRef = useRef<HTMLElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useCallback(() => {
+    (
+      rootRef.current?.querySelector<HTMLElement>("[data-settings-heading]") ??
+      titleRef.current
+    )?.focus({ preventScroll: true });
+  }, []);
+  const frame = useMemo<SettingsFrame>(
+    () => ({ setBar, guardRef, focusHeading }),
+    [focusHeading],
+  );
+  /** Every way out of a pane goes through here. */
+  const leave = useCallback((go: () => void) => {
+    if (hasPendingSave()) toastError(PENDING_SAVE_BLOCK_COPY);
+    else if (guardRef.current) guardRef.current(go);
+    else go();
+  }, []);
+
+  const openChallan = (id: string) =>
+    navigate(`/settings?section=challans&challan=${encodeURIComponent(id)}`, {
+      state: OPENED_FROM,
+    });
+  /** Back steps over the entry the list pushed, so it is never met twice. */
+  const closeChallan = () => {
+    if (openedFrom() !== null) navigate(-1);
+    else navigate("/settings?section=challans", { replace: true });
+  };
+  // A custom challan belongs to its own firm, so it closes before the next
+  // firm shows, and nothing says that it is missing there.
+  const [nextFirm, setNextFirm] = useState<string | null>(null);
+  if (nextFirm && !challan) {
+    setNextFirm(null);
+    firm.pick(nextFirm);
+  }
+  const pickFirm = (next: string) =>
+    leave(() => {
+      if (challan && challan !== "new" && !isFixedChallan(challan)) {
+        setNextFirm(next);
+        closeChallan();
+      } else firm.pick(next);
+    });
+
+  // A challan opens on its name, and closing it goes back to its row.
+  const place = `${section ?? ""}:${challan ?? ""}`;
+  const shown = useRef({ place, section, challan });
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = { place, section, challan };
+    if (before.place === place || before.section !== section) return;
+    const pane = rootRef.current;
+    (
+      pane?.closest(".settings-dialog-pane") ?? nearestScrollContainer(pane)
+    )?.scrollTo({
+      top: 0,
+      behavior: "instant",
+    });
+    const row =
+      !challan && document.getElementById(`setting-challan-${before.challan}`);
+    if (row) {
+      row.scrollIntoView({ block: "nearest", behavior: "instant" });
+      const target = row.matches("button") ? row : row.querySelector("button");
+      return settleFocus(pane, () =>
+        (target ?? row).focus({ preventScroll: true }),
+      );
+    }
+    return settleFocus(pane, focusHeading);
+  }, [place, section, challan, focusHeading]);
+
+  const body = section && (
+    // Unsaved settings count as unsaved work, as an open form does.
+    <WorkTabIdContext value="settings">
+      <PaneBody
+        key={`${section}:${isFirmSection(section) ? firm.firm : ""}`}
+        id={section}
+        firm={firm}
+        frame={frame}
+        challan={challan}
+        onOpenChallan={openChallan}
+        onCloseChallan={closeChallan}
+      />
+    </WorkTabIdContext>
+  );
+  return {
+    firmSelect: <FirmSelect section={section} firm={firm} onPick={pickFirm} />,
+    challan,
+    bar,
+    leave,
+    closeChallan,
+    rootRef,
+    titleRef,
+    body,
+  };
+}
+
+/** A question that has just been answered hands focus back to the button that
+ *  asked it, a few frames after the page has moved on. The focus stays where
+ *  the move put it, until the person presses something or is in the pane. */
+const SETTLE_FRAMES = 12;
+function settleFocus(pane: HTMLElement | null, focus: () => void) {
+  focus();
+  const wanted = document.activeElement;
+  let left = SETTLE_FRAMES;
+  let frame = 0;
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("keydown", stop, true);
+    window.removeEventListener("pointerdown", stop, true);
+  };
+  const check = () => {
+    const active = document.activeElement;
+    const moved = active !== wanted;
+    if (moved && !pane?.contains(active)) focus();
+    left -= 1;
+    if (left > 0 && !(moved && pane?.contains(active)))
+      frame = requestAnimationFrame(check);
+    else stop();
+  };
+  frame = requestAnimationFrame(check);
+  window.addEventListener("keydown", stop, true);
+  window.addEventListener("pointerdown", stop, true);
+  return stop;
+}
+
+/** Cancel and Save of the open form. */
+function SettingsBarButtons({ bar }: { bar: SettingsBar }) {
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={bar.saving}
+        onClick={bar.cancel}
+      >
+        Cancel
+      </Button>
+      <LoadingButton type="submit" form={bar.formId} loading={bar.saving}>
+        Save
+      </LoadingButton>
+    </>
+  );
+}
+
+function PaneBody({
+  id,
+  firm,
+  frame,
+  challan,
+  onOpenChallan,
+  onCloseChallan,
+}: {
+  id: SettingsSection;
+  firm: SettingsFirm;
+  frame: SettingsFrame;
+  challan: string | null;
+  onOpenChallan: (challan: string) => void;
+  onCloseChallan: () => void;
+}) {
   switch (id) {
+    case "orders":
+      return (
+        <FirmPane firm={firm} skeleton={<SettingsPaneSkeleton pane="orders" />}>
+          {(companyId) => <OrdersPane companyId={companyId} frame={frame} />}
+        </FirmPane>
+      );
+    case "challans":
+      return (
+        <FirmPane
+          firm={firm}
+          skeleton={<SettingsPaneSkeleton pane="challans" challan={challan} />}
+        >
+          {(companyId) => (
+            <ChallansPane
+              companyId={companyId}
+              challan={challan}
+              frame={frame}
+              onOpen={onOpenChallan}
+              onClose={onCloseChallan}
+            />
+          )}
+        </FirmPane>
+      );
+    case "printing":
+      return <PrintStationSettings />;
     case "appearance":
       return <AppearanceSettings />;
     case "controls":
@@ -534,6 +856,19 @@ export function SettingsRoute() {
 /** How long a found setting stays marked; its tint fades sooner. */
 const FLASH_MS = 1_700;
 
+/** What every challan has. Which challan is the person's to choose, so each
+ *  leads to the list. */
+const CHALLAN_SETTINGS = [
+  { title: "Prefix", keywords: "number numbering" },
+  { title: "Next number", keywords: "numbering count start" },
+  { title: "Suffix", keywords: "number numbering" },
+  {
+    title: RESTART_LABEL,
+    keywords: "number numbering financial year reset start again",
+  },
+  { title: "Terms", keywords: "conditions printed bottom" },
+];
+
 /** One real setting part the rail search can jump to. */
 type SettingEntry = {
   /** Anchor id inside the section pane. */
@@ -545,6 +880,48 @@ type SettingEntry = {
 };
 
 const SETTING_CATALOG: SettingEntry[] = [
+  {
+    id: "setting-order-prefix",
+    title: "Prefix",
+    section: "orders",
+    keywords: "order number numbering",
+  },
+  {
+    id: "setting-order-next",
+    title: "Next number",
+    section: "orders",
+    keywords: "order number numbering count start",
+  },
+  {
+    id: "setting-order-suffix",
+    title: "Suffix",
+    section: "orders",
+    keywords: "order number numbering",
+  },
+  {
+    id: "setting-order-restart",
+    title: RESTART_LABEL,
+    section: "orders",
+    keywords: "order number numbering financial year reset start again",
+  },
+  {
+    id: "setting-challan-fixed",
+    title: "Challan types",
+    section: "challans",
+    keywords: "delivery job work challan type set up",
+  },
+  {
+    id: "setting-challan-custom",
+    title: "Custom challans",
+    section: "challans",
+    keywords: "add challan type name",
+  },
+  ...CHALLAN_SETTINGS.map(({ title, keywords }) => ({
+    id: "setting-challan-fixed",
+    title,
+    section: "challans" as const,
+    keywords: `challan ${keywords}`,
+  })),
   {
     id: "setting-color-mode",
     title: "Color mode",
@@ -575,6 +952,18 @@ const SETTING_CATALOG: SettingEntry[] = [
     title: "Haptic feedback",
     section: "controls",
     keywords: "vibration taps scans alerts",
+  },
+  {
+    id: "setting-print-station",
+    title: STATION_LABEL,
+    section: "printing",
+    keywords: "printer printing",
+  },
+  {
+    id: "setting-pc-name",
+    title: "Name of this PC",
+    section: "printing",
+    keywords: "computer printer printing",
   },
   {
     id: "setting-shortcuts",
@@ -635,17 +1024,26 @@ const isTypingTarget = (target: Element) =>
 
 function SettingsWindow() {
   const [params] = useSearchParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const returnTo = useContext(SettingsReturnContext);
   const sections = useSettingsSections();
-  const selected =
-    sections.find((id) => id === params.get("section")) ?? "appearance";
+  const [starting] = useState(() => startingSettingsSection(sections));
+  const selected = settingsSectionOf(sections, params) ?? starting;
+  const {
+    firmSelect,
+    challan,
+    bar,
+    leave,
+    closeChallan,
+    rootRef,
+    titleRef,
+    body,
+  } = useSettingsPlace(selected);
+  useEffect(() => rememberSettingsSection(selected), [selected]);
   const [closing, setClosing] = useState(false);
   const [query, setQuery] = useState("");
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
-  const paneRef = useRef<HTMLElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const flashCleanupRef = useRef<(() => void) | null>(null);
   const openerRef = useRef(
@@ -654,21 +1052,29 @@ function SettingsWindow() {
       : null,
   );
   // The search index only lists parts that exist on this device: no
-  // Permissions off Android.
+  // Permissions off Android, no Printing off the desktop app.
   const hits = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return [];
-    return SETTING_CATALOG.filter((entry) => {
-      if (!sections.includes(entry.section)) return false;
-      const haystack =
-        `${entry.title} ${entry.keywords ?? ""} ${settingsSectionLabel(entry.section)}`.toLowerCase();
-      return haystack.includes(needle);
-    });
+    const phrase = query.trim().toLowerCase();
+    if (!phrase) return [];
+    const words = phrase.split(/\s+/);
+    const found = (match: (haystack: string) => boolean) =>
+      SETTING_CATALOG.filter(
+        (entry) =>
+          sections.includes(entry.section) &&
+          match(
+            `${entry.title} ${entry.keywords ?? ""} ${settingsSectionLabel(entry.section)}`.toLowerCase(),
+          ),
+      );
+    const exact = found((haystack) => haystack.includes(phrase));
+    // Words in another order count once nothing holds them as they were typed.
+    return exact.length
+      ? exact
+      : found((haystack) => words.every((word) => haystack.includes(word)));
   }, [query, sections]);
 
   useEffect(() => {
-    paneRef.current?.scrollTo({ top: 0, behavior: "instant" });
-  }, [selected]);
+    rootRef.current?.scrollTo({ top: 0, behavior: "instant" });
+  }, [selected, rootRef]);
 
   useEffect(
     () => () => {
@@ -718,13 +1124,49 @@ function SettingsWindow() {
     };
   }, [pendingAnchor, selected]);
 
+  const openSection = (id: SettingsSection) =>
+    navigate(`/settings?section=${id}`);
   const goToHit = (entry: SettingEntry) => {
-    setPendingAnchor(entry.id);
-    if (entry.section !== selected) {
-      navigate(`/settings?section=${entry.section}`, {
-        state: location.state,
-      });
+    if (entry.section === selected && !challan) {
+      setPendingAnchor(entry.id);
+      return;
     }
+    leave(() => {
+      setPendingAnchor(entry.id);
+      openSection(entry.section);
+    });
+  };
+  const followSection = (event: MouseEvent, id: SettingsSection) => {
+    // A new browser tab leaves nothing here.
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    if (id !== selected || challan) leave(() => openSection(id));
+  };
+  /** The arrows walk the sections, or what a search found. */
+  const walkRail = (event: KeyboardEvent<HTMLElement>) => {
+    const rows = [
+      ...(navRef.current?.querySelectorAll<HTMLElement>(
+        ".settings-nav-item, .settings-search-hit",
+      ) ?? []),
+    ];
+    const at = rows.findIndex((row) => row === document.activeElement);
+    const inSearch = document.activeElement === searchRef.current;
+    if (!rows.length || (at < 0 && !inSearch)) return;
+    const last = rows.length - 1;
+    const to =
+      event.key === "ArrowDown"
+        ? Math.min(at + 1, last)
+        : event.key === "ArrowUp" && !inSearch
+          ? at - 1
+          : event.key === "Home" && !inSearch
+            ? 0
+            : event.key === "End" && !inSearch
+              ? last
+              : null;
+    if (to === null) return;
+    event.preventDefault();
+    (to < 0 ? searchRef.current : rows[to])?.focus();
   };
 
   function restoreFocus() {
@@ -745,7 +1187,7 @@ function SettingsWindow() {
       handoff="window"
       open={!closing}
       onOpenChange={(next) => {
-        if (!next && !hasPendingSave()) setClosing(true);
+        if (!next) leave(() => setClosing(true));
       }}
       onOpenChangeComplete={(next) => {
         if (!next && closing) navigate(returnTo, { replace: true });
@@ -783,6 +1225,13 @@ function SettingsWindow() {
         }}
       >
         <header className="settings-dialog-header">
+          {challan && (
+            <BackButton
+              label="Back to Challans"
+              surface="overlay"
+              onClick={() => leave(closeChallan)}
+            />
+          )}
           <DialogTitle className="settings-dialog-title">Settings</DialogTitle>
           <span className="settings-dialog-separator" aria-hidden="true">
             /
@@ -795,6 +1244,7 @@ function SettingsWindow() {
           >
             {settingsSectionLabel(selected)}
           </h1>
+          {firmSelect}
           <DialogClose
             render={
               <CloseButton
@@ -805,9 +1255,12 @@ function SettingsWindow() {
           />
         </header>
         <div className="settings-dialog-body">
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The arrows move between the links inside; the list itself takes no key. */}
           <nav
+            ref={navRef}
             className="settings-dialog-navigation"
             aria-label="Settings sections"
+            onKeyDown={walkRail}
           >
             <div className="settings-search">
               <Search
@@ -848,9 +1301,9 @@ function SettingsWindow() {
                     key={id}
                     id={`settings-nav-${id}`}
                     to={`/settings?section=${id}`}
-                    state={location.state}
                     aria-current={selected === id ? "page" : undefined}
                     className="settings-nav-item"
+                    onClick={(event) => followSection(event, id)}
                   >
                     {content}
                   </Link>
@@ -862,7 +1315,7 @@ function SettingsWindow() {
                   const category = settingsSectionLabel(entry.section);
                   return (
                     <button
-                      key={entry.id}
+                      key={`${entry.section} ${entry.title}`}
                       type="button"
                       className="settings-search-hit"
                       onClick={() => goToHit(entry)}
@@ -886,13 +1339,20 @@ function SettingsWindow() {
               </div>
             )}
           </nav>
-          <section
-            ref={paneRef}
-            className="settings-dialog-pane"
-            aria-labelledby="settings-section-title"
-          >
-            <PaneBody key={selected} id={selected} />
-          </section>
+          <div className="settings-dialog-main">
+            <section
+              ref={rootRef}
+              className="settings-dialog-pane"
+              aria-labelledby="settings-section-title"
+            >
+              {body}
+            </section>
+            {bar && (
+              <div className="settings-dialog-footer">
+                <SettingsBarButtons bar={bar} />
+              </div>
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>
@@ -901,24 +1361,32 @@ function SettingsWindow() {
 
 function SettingsPage() {
   const [params] = useSearchParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const sections = useSettingsSections();
-  const active = sections.find((id) => id === params.get("section")) ?? null;
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const active = settingsSectionOf(sections, params);
+  const {
+    firmSelect,
+    challan,
+    bar,
+    leave,
+    closeChallan,
+    rootRef,
+    titleRef,
+    body,
+  } = useSettingsPlace(active);
   const pageRef = useRef<HTMLDivElement>(null);
   const previousSection = useRef<SettingsSection | null>(null);
-  const state: unknown = location.state;
-  const fromIndex =
-    state !== null &&
-    typeof state === "object" &&
-    "settingsIndex" in state &&
-    state.settingsIndex === true;
-  const onBack = useCallback(() => {
-    if (fromIndex) navigate(-1);
-    else navigate("/settings", { replace: true });
-  }, [fromIndex, navigate]);
-  useShellBackAction(active ? { onBack, label: "Back to Settings" } : null);
+  const onBack = () =>
+    leave(() => {
+      if (challan) closeChallan();
+      else if (openedFrom() !== null) navigate(-1);
+      else navigate("/settings", { replace: true });
+    });
+  useShellBackAction(
+    active
+      ? { onBack, label: challan ? "Back to Challans" : "Back to Settings" }
+      : null,
+  );
 
   useEffect(() => {
     nearestScrollContainer(pageRef.current)?.scrollTo({
@@ -934,7 +1402,7 @@ function SettingsPage() {
       titleRef.current?.focus({ preventScroll: true });
     }
     previousSection.current = active;
-  }, [active]);
+  }, [active, titleRef]);
 
   return (
     <PageLayout
@@ -942,6 +1410,7 @@ function SettingsPage() {
       width="compact"
       className="settings-page"
       data-settings-page
+      data-save-bar={bar ? "" : undefined}
     >
       <div className="settings-page-heading">
         <PageHeader
@@ -951,15 +1420,24 @@ function SettingsPage() {
         />
       </div>
       {active ? (
-        // The phone page is its own settings pane, so the pane container it
-        // names in appearance-settings.css drives the same choice-row query the
-        // wide dialog's pane answers.
-        <section
-          className="settings-pane"
-          aria-label={settingsSectionLabel(active)}
-        >
-          <PaneBody key={active} id={active} />
-        </section>
+        <>
+          {firmSelect}
+          {/* The phone page is its own settings pane, so the pane container it
+              names in settings-group.css answers the same queries as the wide
+              window's pane. */}
+          <section
+            ref={rootRef}
+            className="settings-pane"
+            aria-label={settingsSectionLabel(active)}
+          >
+            {body}
+          </section>
+          {bar && (
+            <WorkPageActions>
+              <SettingsBarButtons bar={bar} />
+            </WorkPageActions>
+          )}
+        </>
       ) : (
         <nav
           aria-label="Settings sections"
@@ -973,7 +1451,7 @@ function SettingsPage() {
                 key={id}
                 id={`settings-nav-${id}`}
                 to={`/settings?section=${id}`}
-                state={{ settingsIndex: true }}
+                state={OPENED_FROM}
                 className="settings-row settings-action-row"
               >
                 {content}

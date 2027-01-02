@@ -56,7 +56,6 @@ import {
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
-import { PageSettingsButton } from "@/ui/components/page-settings-button";
 import {
   RegisterActions,
   RegisterCard,
@@ -87,7 +86,6 @@ import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import {
   FormLayerSkeleton,
   OrderDetailsSkeleton,
-  OrderSettingsSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
 
@@ -103,37 +101,22 @@ const loadOrderDetails = () => import("@/ui/components/order-details");
 const OrderDetailsPage = lazyRoute(() =>
   loadOrderDetails().then((module) => ({ default: module.OrderDetailsPage })),
 );
-const OrderSettingsPage = lazyRoute(() =>
-  import("@/ui/components/order-settings").then((module) => ({
-    default: module.OrderSettingsPage,
-  })),
-);
 const preloadOrderDetails = () => {
   void OrderDetailsPage.preload().catch(() => {});
 };
-const preloadOrderSettings = () => {
-  void OrderSettingsPage.preload().catch(() => {});
-};
 const ORDER_LAYERS = [OrderForm, OrderDetailsPage];
 
-type Layer =
-  | { kind: "new" }
-  | { kind: "settings" }
-  | { kind: "detail" | "edit"; id: string };
+type Layer = { kind: "new" } | { kind: "detail" | "edit"; id: string };
 
 const stack = createWorkLayers<Layer>(
   (part) => {
     if (part === "new") return { kind: "new" };
-    if (part === "settings") return { kind: "settings" };
     const match = /^(detail|edit):(.+)$/.exec(part);
     return match && isWorkLayerId(match[2])
       ? { kind: match[1] as "detail" | "edit", id: match[2] }
       : null;
   },
-  (layer) =>
-    layer.kind === "new" || layer.kind === "settings"
-      ? layer.kind
-      : `${layer.kind}:${layer.id}`,
+  (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
 );
 
 const STATUSES = [
@@ -634,22 +617,14 @@ export function OrdersPage() {
   );
 
   const orderActions = canEdit ? (
-    <>
-      <PageSettingsButton
-        label="Order settings"
-        disabled={!companyId}
-        onPreload={preloadOrderSettings}
-        onClick={() => appendLayer({ kind: "settings" })}
-      />
-      <PagePrimaryAction
-        disabled={!companyId}
-        onClick={startNewOrder}
-        onPointerEnter={preloadOrderForm}
-        onFocus={preloadOrderForm}
-        icon={<Plus aria-hidden />}
-        label="New order"
-      />
-    </>
+    <PagePrimaryAction
+      disabled={!companyId}
+      onClick={startNewOrder}
+      onPointerEnter={preloadOrderForm}
+      onFocus={preloadOrderForm}
+      icon={<Plus aria-hidden />}
+      label="New order"
+    />
   ) : undefined;
 
   const layerContent = (layer: Layer, index: number): ReactNode => {
@@ -657,34 +632,13 @@ export function OrdersPage() {
     if (!companyId && error)
       return (
         <WorkLayerError
-          title={
-            layer.kind === "settings"
-              ? "Settings"
-              : layer.kind === "new"
-                ? "New order"
-                : "Order"
-          }
+          title={layer.kind === "new" ? "New order" : "Order"}
           width="form"
           message={error}
           onBack={back}
           onRetry={refresh}
         />
       );
-    if (layer.kind === "settings") {
-      const skeleton = <OrderSettingsSkeleton onBack={back} />;
-      if (!companyId) return skeleton;
-      return (
-        <LazyWorkLayer
-          title="Settings"
-          name="Order settings"
-          width="form"
-          skeleton={skeleton}
-          onBack={back}
-        >
-          <OrderSettingsPage companyId={companyId} onBack={back} />
-        </LazyWorkLayer>
-      );
-    }
     if (layer.kind === "new") {
       const skeleton = (
         <FormLayerSkeleton form="order" title="New order" onBack={back} />
@@ -827,6 +781,7 @@ export function OrdersPage() {
                 }
                 error={Boolean(error && !firstPage)}
                 title="Orders"
+                criteriaKey={windowKey}
                 count={firstPage?.summary.totalMatching}
                 total={
                   hasFilterCriteria

@@ -88,6 +88,8 @@ test("phone header keeps its centred title and controls on scroll", async ({
   await scroll.evaluate((element) => {
     const spacer = document.createElement("div");
     spacer.style.height = "1400px";
+    // Like everything that follows a list in the app.
+    spacer.style.overflowAnchor = "none";
     element.querySelector(".shell-main")?.append(spacer);
   });
 
@@ -317,12 +319,9 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
 }) => {
   test.skip(!isMobile, "Phone header title");
   await page.setViewportSize({ width: 320, height: 600 });
-  await page.goto("/challans?task=type-edit:job_work");
+  await page.goto("/settings?section=devices");
   await expect(
-    page.getByRole("heading", {
-      level: 1,
-      name: "Edit Job Work Delivery Challan",
-    }),
+    page.getByRole("heading", { level: 1, name: "Connected devices" }),
   ).toHaveCount(1);
   await page.evaluate(() => {
     document.documentElement.style.setProperty("--text-scale", "1.5");
@@ -330,7 +329,7 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
   const bar = page.locator(".mobile-shell-header");
   const topic = bar.locator(".shell-page-topic");
   const label = topic.locator(".shell-page-topic-title");
-  await expect(topic).toHaveText(/^Challans\s*Edit Job Work Delivery Challan$/);
+  await expect(topic).toHaveText(/^Settings\s*Connected devices$/);
   expect(
     await label.evaluate(
       (element) => element.scrollWidth > element.clientWidth,
@@ -357,11 +356,10 @@ test("long phone titles truncate cleanly and Search takes over the header", asyn
     document.documentElement.style.setProperty("--contrast-level", "0");
   });
 
-  // Open work pages block Search; back on the register it covers the header
-  // circles and hands them back on Close.
-  await bar.getByRole("button", { name: "Back", exact: true }).click();
+  // Search covers the header circles and hands them back on Close.
+  await bar.getByRole("button", { name: "Back to Settings" }).click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Challans", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Settings", exact: true }),
   ).toHaveCount(1);
   await page.keyboard.press("Control+k");
   await expect(bar).toHaveAttribute("data-search-open", "true");
@@ -414,6 +412,8 @@ test("phone: the 404 title appears centered in the phone header", async ({
     document.documentElement.style.setProperty("--text-scale", "1.5");
     const spacer = document.createElement("div");
     spacer.style.height = "1400px";
+    // Like everything that follows a list in the app.
+    spacer.style.overflowAnchor = "none";
     document.querySelector(".shell-main")?.append(spacer);
   });
   await page.locator(".shell-scroll").evaluate((element) => {
@@ -428,12 +428,12 @@ test("phone: the 404 title appears centered in the phone header", async ({
  * the header starts at or below it. The title may push the action onto a row
  * of its own at large text; the header keeps the action on the right edge.
  */
-test("a phone page action floats beside the settings circle on the content's right edge", async ({
+test("a phone page action floats on the content's right edge", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone page header");
-  for (const route of [{ path: "/challans", action: "Challan settings" }]) {
+  for (const route of [{ path: "/challans", action: "New challan" }]) {
     for (const { width, height, scale } of [
       { width: 390, height: 844, scale: 1 },
       { width: 320, height: 568, scale: 1 },
@@ -454,45 +454,17 @@ test("a phone page action floats beside the settings circle on the content's rig
         exact: true,
       });
       await expect(action).toBeVisible();
-      // The circle follows the text scale, so its own size states that the
+      // The button follows the text scale, so its own size states that the
       // scale is live before any box is measured.
       await expect
-        .poll(async () => (await action.boundingBox())?.width ?? 0)
+        .poll(async () => (await action.boundingBox())?.height ?? 0)
         .toBeCloseTo(44 * scale, 0);
-      await expect
-        .poll(
-          () =>
-            page.evaluate(() => {
-              const host = document.querySelector(
-                ".mobile-primary-action-host",
-              );
-              const more = host?.querySelector(".more-menu-fab");
-              const capsule = host?.querySelector(".page-primary-action");
-              if (!more || !capsule) return 999;
-              const settled =
-                !more
-                  .getAnimations()
-                  .some((animation) => animation.playState === "running") &&
-                !capsule
-                  .getAnimations()
-                  .some((animation) => animation.playState === "running");
-              if (!settled) return 999;
-              return Math.abs(
-                capsule.getBoundingClientRect().x -
-                  more.getBoundingClientRect().right -
-                  8,
-              );
-            }),
-          { message: `${where}: the More circle sits 8px left of the capsule` },
-        )
-        .toBeLessThanOrEqual(1);
       const geometry = await page.evaluate(() => {
         const header = document.querySelector(".page-header");
         const host = document.querySelector(".mobile-primary-action-host");
-        const more = host?.querySelector(".more-menu-fab") ?? null;
         const capsule = host?.querySelector(".page-primary-action") ?? null;
         const summary = document.querySelector(".register-summary");
-        if (!header || !host || !more || !capsule) {
+        if (!header || !host || !capsule) {
           throw new Error("Missing floating phone actions");
         }
         const box = (element: Element) => {
@@ -510,9 +482,7 @@ test("a phone page action floats beside the settings circle on the content's rig
         const next = header.nextElementSibling;
         return {
           header: headerBox,
-          more: box(more),
           capsule: box(capsule),
-          moreInHeader: header.contains(more),
           headerActionButtons: header.querySelectorAll(
             ".page-header-action button",
           ).length,
@@ -520,31 +490,15 @@ test("a phone page action floats beside the settings circle on the content's rig
           summary: summary ? box(summary) : null,
         };
       });
-      const { header, more, capsule, summary } = geometry;
-      expect(
-        geometry.moreInHeader,
-        `${where}: the More circle leaves the page header`,
-      ).toBe(false);
+      const { header, capsule, summary } = geometry;
       expect(
         geometry.headerActionButtons,
         `${where}: the page header keeps no visible action button`,
       ).toBe(0);
       expect(
-        more.bottom,
-        `${where}: the More circle sits inside the viewport`,
+        capsule.bottom,
+        `${where}: the page action sits inside the viewport`,
       ).toBeLessThanOrEqual(height + 0.5);
-      expect(
-        more.x,
-        `${where}: the More circle stays inside the viewport`,
-      ).toBeGreaterThanOrEqual(-0.5);
-      expect(
-        Math.abs(more.bottom - capsule.bottom),
-        `${where}: the More circle shares the capsule's bottom edge`,
-      ).toBeLessThanOrEqual(1);
-      expect(
-        Math.abs(capsule.x - more.right - 8),
-        `${where}: the More circle sits 8px left of the capsule`,
-      ).toBeLessThanOrEqual(1);
       if (summary) {
         expect(
           Math.abs(capsule.right - summary.right),
@@ -595,6 +549,8 @@ test("rows that arrive after the person scrolled keep the page where it is", asy
   await scroll.evaluate((element) => {
     const spacer = document.createElement("div");
     spacer.style.height = "1400px";
+    // Like everything that follows a list in the app.
+    spacer.style.overflowAnchor = "none";
     element.querySelector(".shell-main")?.append(spacer);
     element.scrollTop = 200;
   });
@@ -608,9 +564,15 @@ test("rows that arrive after the person scrolled keep the page where it is", asy
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       ),
   );
-  // The first rows' real heights may move the page a few pixels to keep what
-  // the person sees still, never back to the top.
-  const position = await scroll.evaluate((element) => element.scrollTop);
+  // The page moves by what the rows above grew, so what the person sees stays
+  // still. A second correction would move it twice that far.
+  const { position, grown } = await scroll.evaluate((element) => ({
+    position: element.scrollTop,
+    grown: [...element.querySelectorAll(".receipt-card")].reduce(
+      (sum, card) => sum + card.getBoundingClientRect().height - 72,
+      0,
+    ),
+  }));
   expect(position).toBeGreaterThanOrEqual(190);
-  expect(position).toBeLessThanOrEqual(260);
+  expect(position).toBeLessThanOrEqual(200 + Math.max(0, grown) + 2);
 });

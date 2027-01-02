@@ -1073,7 +1073,10 @@
   .shell-tab-pane.shell-scroll {
     scroll-padding-top: max(
       var(--scroll-fade-y),
-      calc(var(--work-heading-h, 0px) + var(--space-3))
+      calc(
+        max(var(--work-heading-h, 0px), var(--register-pin-h, 0px)) +
+          var(--space-3)
+      )
     );
     scroll-padding-bottom: max(
       var(--scroll-fade-y),
@@ -1147,7 +1150,8 @@
 }
 .settings-dialog-header {
   display: flex;
-  min-height: var(--control-h-lg);
+  /* As tall with the firm select as without, so the rail never moves. */
+  min-height: calc(var(--control-h) + var(--space-grid) * 2 + var(--border-w));
   flex: 0 0 auto;
   align-items: center;
   gap: var(--space-2);
@@ -1180,9 +1184,28 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Whose settings these are, beside Close. */
+.settings-firm {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 17rem;
+  margin-inline-start: auto;
+}
+.settings-firm > [data-slot="select-trigger"] {
+  width: 100%;
+}
+.settings-firm .ui-select-value {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .settings-dialog-close {
   flex: none;
   margin-inline-start: auto;
+}
+.settings-firm + .settings-dialog-close {
+  margin-inline-start: 0;
 }
 /* The rail sizes to its longest label, so a two-word row never wraps, and
    stops growing before the pane gets cramped. */
@@ -1193,6 +1216,22 @@
   align-items: stretch;
   grid-template-columns: fit-content(260px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+}
+/* The pane scrolls over the buttons of an open form, which stay in view. */
+.settings-dialog-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+.settings-dialog-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-inline);
+  padding: var(--space-3) var(--overlay-padding);
+  border-top: var(--border-w) solid var(--border);
 }
 .settings-dialog-navigation,
 .settings-dialog-pane {
@@ -1213,13 +1252,14 @@
    and not the window. */
 .settings-dialog-pane {
   container: settings-pane / inline-size;
+  flex: 1 1 auto;
   /* The pane's own end padding keeps the last row clear of the dialog's edge at 768 by 1024, where the pane is shortest. */
   padding-bottom: calc(var(--overlay-padding) + var(--space-8));
 }
 .settings-dialog-navigation {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding: var(--space-4);
   border-inline-end: var(--border-w) solid var(--sidebar-border);
   background: var(--sidebar);
@@ -1463,6 +1503,39 @@
 }
 .settings-page .page-title {
   outline: none;
+}
+/* The open challan's name leads its pane, as a record's name does. */
+.settings-pane-title {
+  min-width: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
+  line-height: var(--leading-heading);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+@media (width < 768px) {
+  .settings-firm {
+    flex: none;
+    margin-inline-start: 0;
+  }
+  /* Keyboard focus stops clear of the pinned firm. */
+  .settings-firm ~ .settings-pane :is(a, button, input, textarea) {
+    scroll-margin-block-start: calc(
+      var(--page-top-gap) + var(--control-h) + var(--surface-padding)
+    );
+  }
+  /* The save bar ends at the bottom of the screen under a short form too. */
+  .settings-page[data-save-bar] {
+    min-height: calc(
+      100dvh - var(--app-bar-h) - var(--gutter) -
+        max(var(--space-7), var(--safe-area-inset-bottom))
+    );
+  }
+  .settings-page > .work-page-actions {
+    margin-top: auto;
+  }
 }
 .settings-page-navigation {
   display: flex;
@@ -1838,7 +1911,10 @@
     border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
     background: var(--background);
     scrollbar-gutter: auto;
-    scroll-padding-top: var(--scroll-fade-y);
+    scroll-padding-top: max(
+      var(--scroll-fade-y),
+      calc(var(--register-pin-h, 0px) + var(--space-3))
+    );
     scroll-padding-bottom: var(--page-end);
   }
   @media (forced-colors: active) {
@@ -1881,7 +1957,6 @@
     :is(
       .work-page-actions,
       .page-primary-action,
-      .more-menu-fab,
       .mobile-filter-circle,
       .board-selection-bar
     ) {
@@ -1921,8 +1996,7 @@
     flex: 1 1 0;
   }
   /* The floating action leaves only its marker span in the header on phone, so
-     the action cell must not reserve a row below the page title. A floating
-     More menu adds its own hidden anchor beside that marker, so hidden
+     the action cell must not reserve a row below the page title. Hidden
      children are ignored when checking that nothing visible remains. */
   .page-header-action:has(
       > :is(.page-primary-action, .page-primary-action-anchor)
@@ -2102,33 +2176,6 @@
   .mobile-shell-header .mobile-shell-circle {
     pointer-events: auto;
   }
-  /* The More trigger waits hidden while its floating decision is pending, so
-     the phone page header never grows for a frame before the trigger portals
-     out beside the capsule. */
-  .page-header-action .more-menu-trigger-pending {
-    display: none;
-  }
-  /* The phone More circle joins the floating primary action beside its
-     capsule, measured from the capsule's live left edge. */
-  .more-menu-fab {
-    position: fixed;
-    right: var(
-      --more-fab-right,
-      max(var(--gutter), var(--safe-area-inset-right))
-    );
-    bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
-    z-index: var(--z-fab);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .more-menu-fab {
-      transition:
-        background-color var(--duration-fast) var(--ease-out),
-        border-color var(--duration-fast) var(--ease-out),
-        color var(--duration-fast) var(--ease-out),
-        opacity var(--duration-morph-open) var(--ease-morph),
-        scale var(--duration-morph-open) var(--ease-morph);
-    }
-  }
   .mobile-nav-trigger[data-slot="button"] {
     pointer-events: auto;
   }
@@ -2189,7 +2236,7 @@
         .mobile-primary-action-host,
       .mobile-primary-action-host[data-search-open="true"]
     )
-    > :is(.page-primary-action, .more-menu-fab) {
+    > .page-primary-action {
     animation: none;
     opacity: 0;
     scale: 0.96;

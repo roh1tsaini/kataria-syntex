@@ -214,3 +214,24 @@ for (const path of ["/challans", "/orders"]) {
     ).toBeLessThanOrEqual(2);
   });
 }
+
+test("a later start reads the last company's rows beside the company list", async ({
+  page,
+}) => {
+  const cards = page.locator(".home-lane-virtual-item .board-card");
+  await page.goto("/");
+  await expect(cards.first()).toBeVisible();
+
+  const companies = hold();
+  await page.route("**/api/companies*", async (route) => {
+    await companies.promise;
+    await route.fallback();
+  });
+  const rows = page.waitForRequest("**/api/orders/rows?*");
+  await page.reload();
+  await rows;
+  // Read ahead, but never shown ahead: the company is not confirmed yet.
+  await expect(cards).toHaveCount(0);
+  companies.release();
+  await expect(cards.first()).toBeVisible();
+});

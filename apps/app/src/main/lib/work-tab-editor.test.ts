@@ -28,11 +28,6 @@ describe("work tab editor identity", () => {
   });
 
   test("knows a job work record is one editor on both pages", () => {
-    expect(workTabEditorKeys("/challans?task=types,type-edit:t1")).toEqual([
-      "/challans:type-edit:t1",
-    ]);
-    expect(workTabEditorKeys("/challans?task=types,type:t1")).toEqual([]);
-    expect(workTabEditorKeys("/challans?task=types")).toEqual([]);
     expect(
       workTabEditorsConflict(
         "/challans?task=job:r1,job-edit:r1",

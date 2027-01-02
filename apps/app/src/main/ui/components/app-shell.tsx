@@ -91,6 +91,7 @@ import {
   useSidebarOpen,
   useWideLayout,
 } from "@/ui/hooks/use-form-factor";
+import { PrintChoiceHost } from "@/ui/hooks/use-print-choice";
 import {
   SettingsReturnContext,
   useOpenSettings,
@@ -1063,12 +1064,12 @@ function Shell({
         toggleWideSidebar(false);
         return true;
       }
-      const allowTabbedTask =
-        shortcut === "settings" && !phone && hasWorkTabs();
+      const tabbed = !phone && hasWorkTabs();
       if (
-        blockWorkNavigation(
-          allowTabbedTask ? { allowTabbedTask: true } : undefined,
-        )
+        blockWorkNavigation({
+          allowTabbedTask: tabbed && shortcut === "settings",
+          tabId: tabbed ? useWorkTabs.getState().activeId : null,
+        })
       )
         return false;
       if (shortcut === "search") {
@@ -1610,6 +1611,7 @@ function Shell({
             </drawerModule.Drawer.Provider>
           )}
         </div>
+        <PrintChoiceHost />
       </SettingsReturnContext.Provider>
     </ShellContext.Provider>
   );

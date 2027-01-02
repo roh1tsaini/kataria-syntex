@@ -39,8 +39,9 @@ const DEEP = [
   ["New order", "/orders?task=new"],
   ["New delivery challan", "/challans?task=new"],
   ["New job work challan", "/challans?task=new&type=job_work"],
-  ["Challan types", "/challans?task=types"],
   ["Settings", "/settings"],
+  ["Order settings", "/settings?section=orders"],
+  ["Challan settings", "/settings?section=challans"],
   ["Connected devices", "/settings?section=devices"],
 ] as const;
 

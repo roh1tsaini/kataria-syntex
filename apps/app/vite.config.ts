@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { createHash } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { plainSelectors } from "./scripts/plain-selectors.ts";
 
 // Single source of truth for the app version across both shells (web,
 // Electron). Baked into the renderer as __APP_VERSION__.
@@ -271,6 +272,10 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
       react(),
       tailwindcss(),
     ],
+    // Read by the build's minifier only: the dev server keeps CSS as written.
+    css: {
+      lightningcss: { visitor: plainSelectors },
+    },
     resolve: {
       alias: [
         { find: "@", replacement: resolve(import.meta.dirname, "src/main") },
@@ -394,7 +399,14 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
               },
               {
                 name: "vendor-overlay-select",
-                test: /node_modules[\\/](?:@base-ui)[\\/]react[\\/](?:select|combobox|autocomplete)[\\/]/,
+                test: /node_modules[\\/](?:@base-ui)[\\/]react[\\/]select[\\/]/,
+                priority: 16,
+              },
+              {
+                // Apart from select: every list page has a plain select, and
+                // only a form has a field that searches as it is typed in.
+                name: "vendor-overlay-combobox",
+                test: /node_modules[\\/](?:@base-ui)[\\/]react[\\/](?:combobox|autocomplete)[\\/]/,
                 priority: 16,
               },
               {
@@ -494,13 +506,27 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 priority: 13,
               },
               {
+                // What a list page needs of the form stack: the windowed rows
+                // and the plain select of its toolbar. Claimed ahead of
+                // `ui-form-fields`, which would take them along with every
+                // picker and the calendar.
+                name: "vendor-virtual",
+                test: /node_modules[\\/]@tanstack[\\/](?:react-virtual|virtual-core)[\\/]/,
+                priority: 65,
+              },
+              {
+                name: "ui-select",
+                test: /src[\\/]main[\\/]ui[\\/]components[\\/]ui[\\/]select\./,
+                priority: 12.5,
+              },
+              {
                 // Fields only a dialog or a form screen mounts: pickers, date
                 // fields, the calendar and the weight keypad.
                 // Nothing the sign-in screen or the shell paints first reads
                 // them, so they stay off that path while the small primitives
                 // above ride with their importers.
                 name: "ui-form-fields",
-                test: /src[\\/]main[\\/]ui[\\/]components[\\/](?:ui[\\/](?:picker|combobox|date-field|calendar|select)|weight-input)\./,
+                test: /src[\\/]main[\\/]ui[\\/]components[\\/](?:ui[\\/](?:picker|combobox|date-field|calendar)|weight-input)\./,
                 priority: 12,
               },
               {
@@ -515,6 +541,15 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // render the category chips.
                 name: "search-categories",
                 test: /packages[\\/]shared[\\/]src[\\/]search-categories\./,
+                minSize: 0,
+                priority: 25,
+              },
+              {
+                // The order and lot rules every board and list works with. They
+                // import no Zod, and Home needs nothing more: left to
+                // `register-queries` they brought the schemas along.
+                name: "flow-rules",
+                test: /packages[\\/]shared[\\/]src[\\/](?:flow-core|orders-core|weight)\./,
                 minSize: 0,
                 priority: 25,
               },

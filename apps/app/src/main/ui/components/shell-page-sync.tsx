@@ -146,11 +146,6 @@ export function PhoneActionSync({
     const publish = () => {
       setBoolAttr(root, "data-page-action", primaryHost.childElementCount > 0);
       setBoolAttr(root, "data-filter-action", filterHost.childElementCount > 0);
-      setBoolAttr(
-        root,
-        "data-more-action",
-        primaryHost.querySelector(".more-menu-fab") !== null,
-      );
     };
     publish();
     const observer = new MutationObserver(publish);
@@ -160,7 +155,6 @@ export function PhoneActionSync({
       observer.disconnect();
       delete root.dataset.pageAction;
       delete root.dataset.filterAction;
-      delete root.dataset.moreAction;
     };
   }, [phone, rootRef, primaryHost, filterHost]);
   return null;

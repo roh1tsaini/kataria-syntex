@@ -47,7 +47,7 @@ export function WorkTabMenu({
             data-slot="menu-content"
             className="ui-menu work-tab-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {sectionsFor(user, { downloads: true }).map((section) => {
+            {sectionsFor(user).map((section) => {
               return (
                 <Menu.Group key={section.title}>
                   <Menu.GroupLabel className="px-3 py-2 text-(length:--text-meta) font-medium text-muted-foreground">

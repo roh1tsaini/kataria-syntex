@@ -29,7 +29,6 @@ import {
   foldSearch,
 } from "@kataria-syntex/shared/format";
 import {
-  isFixedChallan,
   type ChallanSortKey,
   type ChallanSummary,
   type ChallanTypeSetting,
@@ -45,7 +44,6 @@ import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import type { PdfShareTarget } from "@kataria-syntex/app-core/adapter";
 import {
   challanPaper,
-  printPaper,
   sharePaper,
   type PaperRecord,
 } from "@/lib/challan-paper";
@@ -58,18 +56,10 @@ import {
   useChallanRegister,
 } from "@/lib/operation-queries";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
-import {
-  registerLotSummary,
-  reopenWarningText,
-} from "@/ui/components/challan-delivery-groups";
+import { registerLotSummary, reopenWarningText } from "@/ui/lib/challan-words";
 import { ChallanPaperSkeleton } from "@/ui/components/challan-paper-skeleton";
 import { ChallanRecordPage } from "@/ui/components/operation-record-page";
-import {
-  ChallanTypeDetailsSkeleton,
-  ChallanTypeFormSkeleton,
-  ChallanTypesSkeleton,
-  FormLayerSkeleton,
-} from "@/ui/components/work-layer-skeleton";
+import { FormLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import {
   CHALLAN_CHIP_IN_USE,
@@ -88,21 +78,18 @@ import {
   type ChallanRow,
   type SavedChallanRow,
 } from "@/lib/challan-row";
-import { useChallanTypes, workFormForChallanType } from "@/lib/challan-types";
+import {
+  rememberChallanType,
+  useChallanTypes,
+  workFormForChallanType,
+} from "@/lib/challan-types";
 import type {
   ChallanDraftRecord,
   ChallanRecord,
 } from "@kataria-syntex/shared/challan";
 import { jobWorkName } from "@/ui/components/job-lots/job-work-format";
 import { deleteJobWorkRecord } from "@kataria-syntex/app-core/job-work-flow";
-import {
-  ChallanForm,
-  ChallanTypeDetailsPage,
-  ChallanTypeForm,
-  ChallanTypesPage,
-  EditChallanTypePage,
-  NewChallan,
-} from "@/ui/components/new-challan";
+import { ChallanForm, NewChallan } from "@/ui/components/new-challan";
 import {
   JobWorkDetails,
   JobWorkEditLayer,
@@ -137,12 +124,12 @@ import {
   RegisterEmpty,
 } from "@/ui/components/register-controls";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
-import { PageSettingsButton } from "@/ui/components/page-settings-button";
 import { toast } from "@/ui/components/toast";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { useAccess } from "@/ui/hooks/use-access";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
 import { WorkPage } from "@/ui/components/work-page";
+import { usePrintChoice } from "@/ui/hooks/use-print-choice";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
@@ -190,18 +177,15 @@ const PAGE_LAYERS = [
   JobWorkForm,
 ];
 
-type RecordLayer =
-  "view" | "edit" | "job" | "job-edit" | "draft" | "type" | "type-edit";
-type ChallanLayer =
-  { kind: "new" | "types" | "type-new" } | { kind: RecordLayer; id: string };
+type RecordLayer = "view" | "edit" | "job" | "job-edit" | "draft";
+type ChallanLayer = { kind: "new" } | { kind: RecordLayer; id: string };
 
-const RECORD_LAYER = /^(view|edit|job|job-edit|draft|type|type-edit):(.+)$/;
+const RECORD_LAYER = /^(view|edit|job|job-edit|draft):(.+)$/;
 
 /** `view` and `edit` open a challan; `job` and `job-edit` a job work one. */
 const challanLayers = createWorkLayers<ChallanLayer>(
   (part) => {
-    if (part === "new" || part === "types" || part === "type-new")
-      return { kind: part };
+    if (part === "new") return { kind: "new" };
     const match = RECORD_LAYER.exec(part);
     if (!match || !isWorkLayerId(match[2])) return null;
     return { kind: match[1] as RecordLayer, id: match[2] };
@@ -776,11 +760,11 @@ export function ChallansPage() {
     [appendLayer, openDraft],
   );
 
+  const { print, dialog: printDialog } = usePrintChoice();
   const printChallan = useCallback(
-    (record: PaperRecord, triplicate: boolean) => {
-      void printPaper(() => challanPaper(record, { triplicate }));
-    },
-    [],
+    (record: PaperRecord, triplicate: boolean) =>
+      print(record, triplicate ? "challan_3" : "challan"),
+    [print],
   );
   /** Print the challan a save just confirmed, before the register lists it. */
   const printSavedChallan = (id: string) => {
@@ -1089,26 +1073,28 @@ export function ChallansPage() {
     </>
   );
 
-  const headerActions = (
-    <>
-      <PageSettingsButton
-        label="Challan settings"
-        disabled={!companyId}
-        onPreload={() => void ChallanTypesPage.preload().catch(() => {})}
-        onClick={() => appendLayer({ kind: "types" })}
-      />
-      {canMake && (
-        <PagePrimaryAction
-          disabled={!companyId}
-          onClick={() => appendLayer({ kind: "new" })}
-          onPointerEnter={preloadChallanForm}
-          onFocus={preloadChallanForm}
-          icon={<Plus aria-hidden />}
-          label="New challan"
-        />
-      )}
-    </>
-  );
+  const startNew = () => {
+    // The form opens on the chip in view. Drafts, or one this person may only
+    // look at, leaves the challan made last.
+    const shown = activeTypes.find((type) => type.id === activeList);
+    if (
+      companyId &&
+      shown &&
+      (shown.challanType === "job_work" ? jobWork.edit : access.edit)
+    )
+      rememberChallanType(companyId, shown.id);
+    appendLayer({ kind: "new" });
+  };
+  const headerActions = canMake ? (
+    <PagePrimaryAction
+      disabled={!companyId}
+      onClick={startNew}
+      onPointerEnter={preloadChallanForm}
+      onFocus={preloadChallanForm}
+      icon={<Plus aria-hidden />}
+      label="New challan"
+    />
+  ) : undefined;
 
   const savedInto = (index: number) => (savedTypeId?: string) => {
     if (savedTypeId) chooseList(savedTypeId);
@@ -1139,71 +1125,6 @@ export function ChallansPage() {
     const challan = listed?.kind === "challan" ? listed : undefined;
     const jobWorkRecord = listed?.kind === "job_work" ? listed : undefined;
     switch (layer.kind) {
-      case "types":
-        return (
-          <LazyWorkLayer
-            title="Settings"
-            name="Challan settings"
-            skeleton={<ChallanTypesSkeleton onBack={back} />}
-            onBack={back}
-          >
-            <ChallanTypesPage
-              companyId={companyId}
-              onBack={back}
-              onAdd={() => appendLayer({ kind: "type-new" })}
-              onOpen={(id) => appendLayer({ kind: "type", id })}
-              onEdit={(id) => appendLayer({ kind: "type-edit", id })}
-            />
-          </LazyWorkLayer>
-        );
-      case "type-new":
-        return (
-          <LazyWorkLayer
-            title="Add custom challan"
-            skeleton={<ChallanTypeFormSkeleton onBack={back} />}
-            onBack={back}
-          >
-            <ChallanTypeForm companyId={companyId} onBack={back} />
-          </LazyWorkLayer>
-        );
-      case "type":
-        return (
-          <LazyWorkLayer
-            title="Settings"
-            name="Challan settings"
-            skeleton={<ChallanTypeDetailsSkeleton onBack={back} />}
-            onBack={back}
-          >
-            <ChallanTypeDetailsPage
-              companyId={companyId}
-              id={layer.id}
-              onBack={back}
-              onEdit={() => appendLayer({ kind: "type-edit", id: layer.id })}
-              onDeleted={back}
-            />
-          </LazyWorkLayer>
-        );
-      case "type-edit":
-        return (
-          <LazyWorkLayer
-            title="Settings"
-            name="Challan settings"
-            skeleton={
-              <ChallanTypeFormSkeleton
-                editing
-                fixed={isFixedChallan(layer.id)}
-                onBack={back}
-              />
-            }
-            onBack={back}
-          >
-            <EditChallanTypePage
-              companyId={companyId}
-              id={layer.id}
-              onBack={back}
-            />
-          </LazyWorkLayer>
-        );
       case "job":
         return (
           <JobWorkViewLayer
@@ -1332,6 +1253,7 @@ export function ChallansPage() {
   return (
     <>
       {dialog}
+      {printDialog}
       <WorkLayerStack
         layers={layers.map((layer, index) => ({
           key: `${layer.kind}-${"id" in layer ? layer.id : index}`,
@@ -1352,6 +1274,7 @@ export function ChallansPage() {
                 loading={showRegisterLoading}
                 error={showActiveError}
                 title="Challans"
+                criteriaKey={windowKey}
                 list={listKey}
                 count={toolbarCount}
                 total={toolbarTotal}

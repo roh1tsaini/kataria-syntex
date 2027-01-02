@@ -271,7 +271,12 @@ export async function listChallans(
   const [rows, summary] = await Promise.all([
     db
       .select({
-        row: operationRecords,
+        row: {
+          id: operationRecords.id,
+          kind: operationRecords.kind,
+          date: operationRecords.date,
+          data: operationRecords.data,
+        },
         cursorValue: sql<string | number | null>`${sortField}`,
       })
       .from(operationRecords)

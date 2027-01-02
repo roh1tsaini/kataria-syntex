@@ -172,6 +172,41 @@ function registerWhatsAppIpc(): void {
   }
 }
 
+// ── Printing for other devices, loaded after the window is up ───────────────
+
+type StationModule = typeof import("./station/station");
+
+let station: StationModule | null = null;
+let stationLoading: Promise<StationModule> | null = null;
+
+function loadStation(): Promise<StationModule> {
+  stationLoading ??= import("./station/station")
+    .then((mod) => {
+      mod.startStation(() => mainWindow);
+      station = mod;
+      return mod;
+    })
+    .catch((error: unknown) => {
+      stationLoading = null;
+      throw error;
+    });
+  return stationLoading;
+}
+
+function registerStationIpc(): void {
+  ipcMain.handle("kc:station:get", async (event) => {
+    if (!isTrustedSender(event)) throw new Error("untrusted_sender");
+    return (await loadStation()).stationStatus();
+  });
+  ipcMain.handle("kc:station:set", async (event, change: unknown) => {
+    if (!isTrustedSender(event)) throw new Error("untrusted_sender");
+    return (await loadStation()).setStation(change);
+  });
+  ipcMain.handle("kc:station:made", (event, id: unknown, answer: unknown) => {
+    if (isTrustedSender(event)) station?.pageMade(id, answer);
+  });
+}
+
 /**
  * Require the shell window's top frame and the app renderer's own origin
  * before granting access to privileged IPC.
@@ -220,6 +255,7 @@ if (!gotLock) {
     tray?.destroy();
     tray = null;
     wa?.closeWhatsApp();
+    station?.closeStation();
     if (quitDrained) return;
     quitDrained = true;
     event.preventDefault();
@@ -228,7 +264,10 @@ if (!gotLock) {
       settleAfter(STATE_FLUSH_TIMEOUT_MS),
     ])
       .catch(() => {})
-      .finally(() => app.quit());
+      // In a turn of its own: with nothing left to write this runs while
+      // Electron is still inside this very quit, which ignores a second one and
+      // leaves the app running without a window or a tray icon.
+      .finally(() => setTimeout(() => app.quit()));
   });
 
   // A main-process throw must surface in the logs, not vanish into an
@@ -271,13 +310,17 @@ function registerIpc(): void {
     if (!file) throw new Error("invalid_save_request");
     return savePdf(mainWindow, file);
   });
-  ipcMain.handle("kc:set-token", (event, token: unknown) => {
+  ipcMain.handle("kc:set-token", async (event, token: unknown) => {
     if (!isTrustedSender(event)) return;
     if (token !== null && typeof token !== "string") return;
     // A session token is a few hundred bytes: a renderer bug must not queue a
     // multi-megabyte keychain encrypt on the main thread.
     if (typeof token === "string" && token.length > MAX_TOKEN_LENGTH) return;
-    return writeToken(token);
+    try {
+      await writeToken(token);
+    } finally {
+      station?.stationSignInChanged();
+    }
   });
   ipcMain.handle("kc:api", (event, raw: unknown) => {
     if (!isTrustedSender(event)) return invalidRequest();
@@ -400,6 +443,7 @@ function trackInput(): void {
       // The only other window is a sheet on its way to the printer.
       busy:
         (wa?.whatsAppHasFiles() ?? false) ||
+        (station?.stationIsBusy() ?? false) ||
         BrowserWindow.getAllWindows().some((other) => other !== win),
     };
   });
@@ -443,6 +487,9 @@ function createTray(): void {
   );
   tray.on("click", showMainWindow);
 }
+
+/** After the app's own first requests. */
+const STATION_DELAY_MS = 3_000;
 
 function createWindow(startMinimized = false): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -535,6 +582,15 @@ function createWindow(startMinimized = false): void {
     const mod = process.platform === "darwin" ? input.meta : input.control;
     if (!mod) return;
     if (["+", "=", "-", "_", "0"].includes(input.key)) event.preventDefault();
+  });
+
+  // A job for this PC is made by the page, so the line opens once it runs.
+  win.webContents.once("did-finish-load", () => {
+    setTimeout(() => {
+      void loadStation().catch((error: unknown) =>
+        console.error("print_station_failed", error),
+      );
+    }, STATION_DELAY_MS);
   });
 
   win.once("ready-to-show", () => {
@@ -655,11 +711,13 @@ async function onReady(): Promise<void> {
   limitPermissions();
   registerIpc();
   registerWhatsAppIpc();
+  registerStationIpc();
   trackInput();
   initUpdater(
     isTrustedSender,
     () => mainWindow,
-    (quiet) => {
+    async (quiet) => {
+      await station?.restStation();
       quitting = true;
       if (quiet) rememberWindowForRestart();
     },

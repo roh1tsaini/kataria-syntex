@@ -49,6 +49,15 @@ What protects the app and website, what each control cannot do, and the risks Ro
 - **Accepted for now:** desktop installers carry no signature of our own. Whoever could replace files on R2 could replace an installer and its hash together. macOS and Windows builds are unsigned, because certificates cost money. Plan: [Free signed-update design](apps/app/backlog.md#free-signed-update-design).
 - The app's code is public to anyone who downloads it. Nothing secret is in it, and no source maps are published.
 
+## Printing on another PC
+
+- **The line** ([print.ts](apps/app/src/server/routes/print.ts)) opens only for the desktop app's own signed-in session, checked like every route. It needs the bearer token and refuses any request that names an origin, so no web page can open one.
+- **Access ends at once.** Sign-out, a removed device, a block, a reset and every change to a person close the lines they touch, and the PC must pass the check again. If that call fails, the line can still give nothing away: it carries record ids only, and the PC reads every record with its own session.
+- **A job** goes out only after the server has checked that the sender may see that record. It holds ids and print options, never a name, an address, a file or a path. The PC prints only to a printer of its own list, and only what it can do.
+- **Limits:** messages up to 64 KB and 120 a minute for each line, each checked against a schema; anything else closes the line. 20 jobs a minute for each person, 30 open ones for each PC, 50 PCs. Nothing about jobs is logged.
+- **On the PC** the abilities of printers come from Windows PowerShell with one fixed text, without any word from outside. No printer setting is changed.
+- **Accepted:** everyone who may see a challan sees the names of the PCs online and of their printers, and can use their paper.
+
 ## Hosting and the free allowances
 
 - **One shared daily request allowance.** Files are served without counting, but every request that reaches a Worker counts, refused ones too. A deliberate flood can therefore use up the day for staff, and no application code prevents that. Blocking before the Worker needs an own domain, which is outside the $0 rule. Cloudflare Access is excluded at Rohit's request.

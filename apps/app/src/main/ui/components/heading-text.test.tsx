@@ -10,7 +10,7 @@ test("a heading has one place at most, and a repeated name adds none", () => {
   expect(headingPlace("/unknown", "Entry")).toBe("");
 });
 
-test("a number follows its title after a space", () => {
+test("the title in words has its number after a space", () => {
   expect(headingWords("New challan", { text: "DC1-3" })).toBe(
     "New challan DC1-3",
   );
@@ -21,7 +21,7 @@ test("a screen reader hears the record where the title does not name it", () => 
   expect(headingLabel("Companies", "Kataria Syntex")).toBe(
     "Kataria Syntex, Companies",
   );
-  expect(headingLabel("Settings", "Order settings")).toBe("Order settings");
+  expect(headingLabel("Recipe", "Color recipe")).toBe("Color recipe");
   expect(headingLabel("Edit ORD-2", "ORD-2")).toBeUndefined();
   expect(headingLabel("Add user")).toBeUndefined();
 });

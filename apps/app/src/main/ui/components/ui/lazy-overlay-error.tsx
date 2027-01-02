@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
@@ -7,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 
 /**
  * The retry dialog a lazy overlay shows when its chunk fails to load. It uses
@@ -44,5 +46,35 @@ export function LazyOverlayError({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A popup from its own code, or that dialog while its code cannot load. */
+export function LazySheetBoundary({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <LazyLoadBoundary
+      resetKey={attempt}
+      fallback={
+        <LazyOverlayError
+          open
+          onOpenChange={(open) => {
+            if (!open) onClose();
+          }}
+          title={title}
+          onRetry={() => setAttempt((value) => value + 1)}
+        />
+      }
+    >
+      {children}
+    </LazyLoadBoundary>
   );
 }

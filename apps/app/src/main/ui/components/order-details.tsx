@@ -35,7 +35,7 @@ import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { useAccess } from "@/ui/hooks/use-access";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useConfirm } from "./confirm-dialog";
-import { useMarkReturned } from "./job-lots/return-sheet";
+import { useMarkReturned } from "./job-lots/use-mark-returned";
 import { LoadingButton } from "./loading-button";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import {

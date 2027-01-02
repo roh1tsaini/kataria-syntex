@@ -1,3 +1,4 @@
+import { devPrintDesk } from "./print.ts";
 import { devSearchApi } from "./search.ts";
 import { devOperationRegisters } from "./operation-registers.ts";
 import { devMastersApi } from "./masters.ts";
@@ -387,6 +388,8 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     return c.json(history.list(parsed.data));
   });
+  const print = devPrintDesk(() => data.user.id);
+  app.route("/api/print", print.app);
   app.route("/api/search", devSearchApi({ data, orders, operations, flow }));
   app.route("/api", masters.app);
   app.route("/api", operations.app);
@@ -565,5 +568,5 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     }
   }
 
-  return { app, data, orders, flow, exportState, importState };
+  return { app, data, orders, flow, print, exportState, importState };
 }

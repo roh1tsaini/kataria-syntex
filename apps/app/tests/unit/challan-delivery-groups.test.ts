@@ -8,9 +8,11 @@ import {
   groupProgressSummary,
   isOrderRowReady,
   pickDefaultReturnedLot,
+} from "../../src/main/ui/components/challan-delivery-groups";
+import {
   reopenCountForEdit,
   reopenWarningText,
-} from "../../src/main/ui/components/challan-delivery-groups";
+} from "../../src/main/ui/lib/challan-words";
 
 function makeProgress(
   overrides: Partial<OrderRowProgress> = {},

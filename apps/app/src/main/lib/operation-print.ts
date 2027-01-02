@@ -3,7 +3,6 @@
  * record into its view model and draw it. Viewing, printing and sharing all
  * take this one file, so what is seen is what prints on every shell.
  */
-import { printPdf } from "@kataria-syntex/app-core/adapter";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
@@ -16,11 +15,10 @@ import {
   deliveryChallanView,
   jobWorkView,
 } from "@kataria-syntex/shared/challan-view";
-import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { challanTypesQuery } from "./challan-types";
 import { appQueryClient, registerAccountKey } from "./query";
 import { masterListQuery } from "./masters-api";
-import { CHALLAN_SHEET, type PdfFile } from "./pdf/pdf-file";
+import { CHALLAN_SHEET, LABEL_SHEET, type PdfFile } from "./pdf/pdf-file";
 
 async function masters(kind: MasterKind): Promise<MasterRecord[]> {
   const account = registerAccountKey(useAuth.getState().user);
@@ -64,14 +62,14 @@ async function challanFile(view: DeliveryChallanView): Promise<PdfFile> {
 }
 
 /**
- * Any saved challan on the shared A5 paper. Names and addresses are the saved
- * ones, so a record prints the same after its master is deleted. A job work
- * without a challan has nothing to print.
+ * What a saved challan prints. Names and addresses are the saved ones, so a
+ * record prints the same after its master is deleted. A job work without a
+ * challan has nothing to print.
  */
-export async function recordPdf(
+async function recordView(
   record: ChallanRegisterRecord,
   options: { triplicate?: boolean } = {},
-): Promise<PdfFile> {
+): Promise<DeliveryChallanView> {
   const { companyId, typeId, date } = record;
   const [companies, parties, colors, terms] = await Promise.all([
     masters("company"),
@@ -88,21 +86,53 @@ export async function recordPdf(
     typeTerms: terms,
   };
   const partyOf = (id: string) => parties.find((row) => row.id === id);
-  return challanFile(
-    record.kind === "job_work"
-      ? jobWorkView(
-          record,
-          { ...sources, jobWorker: partyOf(record.jobWorkerId) },
-          options,
-        )
-      : deliveryChallanView(
-          record,
-          { ...sources, party: partyOf(record.partyId) },
-          options,
-        ),
-  );
+  return record.kind === "job_work"
+    ? jobWorkView(
+        record,
+        { ...sources, jobWorker: partyOf(record.jobWorkerId) },
+        options,
+      )
+    : deliveryChallanView(
+        record,
+        { ...sources, party: partyOf(record.partyId) },
+        options,
+      );
 }
 
-export async function printJobWorkRecord(record: JobWorkRecord): Promise<void> {
-  await printPdf(await recordPdf({ kind: "job_work", ...record }));
+/** Any saved challan on the shared A5 paper. */
+export async function recordPdf(
+  record: ChallanRegisterRecord,
+  options: { triplicate?: boolean } = {},
+): Promise<PdfFile> {
+  return challanFile(await recordView(record, options));
+}
+
+/** Carton labels for the challan's box rows, with our firm's name or without. */
+export async function recordLabels(
+  record: ChallanRegisterRecord,
+  branded: boolean,
+): Promise<PdfFile> {
+  const [{ firm, number, party, rows }, { labelPdf }, fonts] =
+    await Promise.all([
+      recordView(record),
+      import("./pdf/label-pdf"),
+      import("./pdf/label-fonts").then(({ loadLabelFonts }) =>
+        loadLabelFonts(),
+      ),
+    ]);
+  const title = `${branded ? "Branded labels" : "Labels"} ${number}`;
+  return {
+    title,
+    fileName: `${safeFileStem(title)}.pdf`,
+    paper: LABEL_SHEET.paper,
+    bytes: await labelPdf(
+      {
+        title,
+        ...(branded ? { firm: firm.name } : {}),
+        party: party.name,
+        rows,
+      },
+      fonts,
+    ),
+  };
 }

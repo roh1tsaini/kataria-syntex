@@ -354,6 +354,7 @@ export function UsersPage() {
           <section className="register-section">
             <RegisterToolbar
               title="Users"
+              criteriaKey={`${search}|${sort.direction}`}
               loading={!query.data && !query.isError}
               error={query.isError && !query.data}
               count={query.data ? users.length : undefined}

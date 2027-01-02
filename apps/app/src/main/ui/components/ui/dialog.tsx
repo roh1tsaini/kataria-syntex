@@ -244,7 +244,7 @@ function DialogContent({
                 }}
               />
               <div className="ui-form-sheet-choice-scroll">
-                <div ref={slot} />
+                <div ref={slot} className="ui-form-sheet-choice-slot" />
               </div>
             </div>
           )}

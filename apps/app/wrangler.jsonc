@@ -52,6 +52,16 @@
       "bucket_name": "threads-releases",
     },
   ],
+  // The live lines to PCs that print for other devices. One object for the
+  // business, on the free plan. `exports` creates it with the first deploy, so
+  // there is no migration to run. Removing or renaming the class needs its own
+  // entry here, and a rollback cannot go back past such a change.
+  "durable_objects": {
+    "bindings": [{ "name": "PRINT_DESK", "class_name": "PrintDesk" }],
+  },
+  "exports": {
+    "PrintDesk": { "type": "durable-object", "storage": "sqlite" },
+  },
   "vars": {
     // Non-secret IDs. Private credentials are configured through Worker secrets.
     "TELEGRAM_ADMIN_ID": "",

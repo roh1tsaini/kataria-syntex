@@ -3,354 +3,92 @@ import { addOpenOrders, test, expect } from "./fixtures/app";
 import { hold } from "./fixtures/hold";
 import { openTab } from "./fixtures/work-tab";
 
-type Box = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  right: number;
-  bottom: number;
-};
-
-type FabGeometry = {
-  rootMore: string | null;
-  rootFilter: string | null;
-  more: Box | null;
-  capsule: Box | null;
-  filter: Box | null;
-  search: Box | null;
-  moreHit: string | null;
-  filterHit: string | null;
-  filterDisabled: boolean | null;
-  capsuleFold: string | null;
-  capsuleLabel: string | null;
-};
-
-async function fabGeometry(page: Page): Promise<FabGeometry> {
+/** The page's two floating buttons, and what a tap on each would hit. */
+async function floating(page: Page) {
   return page.evaluate(() => {
     const host = document.querySelector(".mobile-primary-action-host");
-    const root = document.querySelector(".app-shell-root");
-    const more = host?.querySelector<HTMLElement>(".more-menu-fab") ?? null;
-    const capsule =
-      host?.querySelector<HTMLElement>(".page-primary-action") ?? null;
-    const filter = document.querySelector<HTMLElement>(".mobile-filter-circle");
-    const search = document.querySelector<HTMLElement>(".mobile-search-circle");
-    const box = (element: Element | null): Box | null => {
+    const at = (element: Element | null | undefined) => {
       if (!element) return null;
-      const rect = element.getBoundingClientRect();
+      const { x, right, y, height, width } = element.getBoundingClientRect();
+      const target = document.elementFromPoint(x + width / 2, y + height / 2);
       return {
-        x: rect.x,
-        y: rect.y,
-        width: rect.width,
-        height: rect.height,
-        right: rect.right,
-        bottom: rect.bottom,
+        x: Math.round(x),
+        right: Math.round(right),
+        hit: target?.closest("button")?.getAttribute("aria-label") ?? null,
       };
     };
-    const hit = (element: Element | null): string | null => {
-      if (!element) return null;
-      const rect = element.getBoundingClientRect();
-      const target = document.elementFromPoint(
-        rect.x + rect.width / 2,
-        rect.y + rect.height / 2,
-      );
-      if (!(target instanceof Element)) return null;
-      const button = target.closest("button");
-      return (
-        button?.getAttribute("aria-label") ??
-        target.getAttribute("aria-label") ??
-        target.tagName
-      );
-    };
     return {
-      rootMore: root?.getAttribute("data-more-action") ?? null,
-      rootFilter: root?.getAttribute("data-filter-action") ?? null,
-      more: box(more),
-      capsule: box(capsule),
-      filter: box(filter),
-      search: box(search),
-      moreHit: hit(more),
-      filterHit: hit(filter),
-      filterDisabled:
-        filter instanceof HTMLButtonElement ? filter.disabled : null,
-      capsuleFold: capsule?.getAttribute("data-fab-fold") ?? null,
-      capsuleLabel: capsule?.textContent ?? null,
+      buttons: host?.querySelectorAll("button").length ?? 0,
+      action: at(host?.querySelector(".page-primary-action")),
+      filter: at(document.querySelector(".mobile-filter-circle")),
     };
   });
 }
 
-async function waitForFloatingFabs(
-  page: Page,
-  options: {
-    requireEnabled?: boolean;
-    requireFilterEnabled?: boolean;
-    hasFilter?: boolean;
-  } = {},
-) {
-  const requireEnabled = options.requireEnabled ?? true;
-  const hasFilter = options.hasFilter ?? true;
-  const requireFilterEnabled =
-    hasFilter && (options.requireFilterEnabled ?? requireEnabled);
-  const expected: Record<string, unknown> = {
-    more: "true",
-    moreInHost: true,
-    capsuleInHost: true,
-  };
-  if (hasFilter) expected.filter = "true";
-  if (requireEnabled) {
-    expected.moreEnabled = true;
-    expected.capsuleEnabled = true;
-  }
-  if (requireFilterEnabled) expected.filterEnabled = true;
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          const root = document.querySelector(".app-shell-root");
-          const host = document.querySelector(".mobile-primary-action-host");
-          const more =
-            host?.querySelector<HTMLButtonElement>(".more-menu-fab") ?? null;
-          const capsule =
-            host?.querySelector<HTMLButtonElement>(".page-primary-action") ??
-            null;
-          const filter = document.querySelector<HTMLButtonElement>(
-            ".mobile-filter-circle",
-          );
-          return {
-            more: root?.getAttribute("data-more-action") ?? null,
-            filter: root?.getAttribute("data-filter-action") ?? null,
-            moreInHost: Boolean(more),
-            capsuleInHost: Boolean(capsule),
-            moreEnabled: Boolean(more && !more.disabled),
-            capsuleEnabled: Boolean(capsule && !capsule.disabled),
-            filterEnabled: Boolean(filter && !filter.disabled),
-          };
-        }),
-      { message: "the More and Filter circles settle in the shell host" },
-    )
-    .toMatchObject(expected);
-}
-
-async function moreVisibility(page: Page) {
-  return page.evaluate(() => {
-    const more = document.querySelector<HTMLElement>(".more-menu-fab");
-    const capsule = document.querySelector<HTMLElement>(
-      ".mobile-primary-action-host .page-primary-action",
-    );
-    if (!more) return null;
-    const style = getComputedStyle(more);
-    const rect = more.getBoundingClientRect();
-    const target = document.elementFromPoint(
-      rect.x + rect.width / 2,
-      rect.y + rect.height / 2,
-    );
-    const button = target?.closest("button");
-    return {
-      opacity: style.opacity,
-      pointerEvents: style.pointerEvents,
-      hit: button?.getAttribute("aria-label") ?? target?.tagName ?? null,
-      capsuleOpacity: capsule ? getComputedStyle(capsule).opacity : null,
-    };
-  });
-}
-
-test("phone: the More circle never overlaps its neighbours on Challans", async ({
+test("phone: the main button and the Sort circle stand alone and apart on Challans", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "Phone layout only");
-  const cases = [
-    { path: "/challans", width: 320, label: "New challan", filter: true },
-    { path: "/challans", width: 390, label: "New challan", filter: true },
-  ];
-  for (const { path, width, label, filter } of cases) {
-    const where = `${path} at ${width}px`;
+  for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto(path);
-    await waitForFloatingFabs(page, { hasFilter: filter });
-    const geometry = await fabGeometry(page);
-    const { more, capsule, search } = geometry;
-    if (!more || !capsule)
-      throw new Error(`${where}: missing floating controls`);
-    expect(search, `${where}: no floating Search circle`).toBeNull();
-    expect(
-      capsule.x,
-      `${where}: More sits left of the capsule`,
-    ).toBeGreaterThanOrEqual(more.right);
-    expect(geometry.moreHit, `${where}: the More center tap hits More`).toMatch(
-      /^Challan settings$/,
-    );
-    expect(geometry.capsuleLabel, `${where}: phone action label`).toBe(label);
-    if (filter) {
-      expect(
-        more.x,
-        `${where}: More sits clear of the Filter circle`,
-      ).toBeGreaterThanOrEqual(geometry.filter?.right ?? Infinity);
-      expect(
-        geometry.filterDisabled,
-        `${where}: the Filter circle is live`,
-      ).toBe(false);
-      expect(
-        geometry.filterHit,
-        `${where}: the Filter center tap hits Filter`,
-      ).toBe("Sort");
-    } else {
-      expect(geometry.filter, `${where}: no Filter circle`).toBeNull();
-    }
+    await page.goto("/challans");
+    await expect
+      .poll(async () => (await floating(page)).action?.hit)
+      .toBe("New challan");
+    await expect
+      .poll(async () => (await floating(page)).filter?.hit)
+      .toBe("Sort");
+    const { action, filter, buttons } = await floating(page);
+    // A page's settings are in Settings, so no gear joins the main button.
+    expect(buttons).toBe(1);
+    expect(action?.x ?? 0).toBeGreaterThanOrEqual(filter?.right ?? Infinity);
   }
 });
 
-test("phone: the More circle stays put behind the scrim when the drawer opens and hides over Calculator and Search", async ({
+test("phone: the floating buttons stay put behind the menu and leave for Calculator and Search", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "Phone layout only");
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/challans");
-  await waitForFloatingFabs(page, { hasFilter: true });
   await expect
-    .poll(async () => (await moreVisibility(page))?.opacity)
-    .toBe("1");
-  const restColX = await page
-    .locator(".app-shell-col")
-    .evaluate((el) => el.getBoundingClientRect().x);
-  const restMoreX = await page
-    .locator(
-      ".mobile-primary-action-host .more-action-trigger, .mobile-primary-action-host button",
-    )
-    .first()
-    .evaluate((el) => el.getBoundingClientRect().x);
+    .poll(async () => (await floating(page)).action?.hit)
+    .toBe("New challan");
+  const rest = (await floating(page)).action?.x;
 
-  // Drawer open: the page column and More circle stay put behind the panel and scrim.
-  const drawer = page.locator(".shell-nav-drawer");
   await page
     .getByRole("button", { name: "Open navigation", exact: true })
     .click();
-  await expect(drawer).toBeVisible();
-  const drawerWidth = await drawer.evaluate(
-    (el) => el.getBoundingClientRect().width,
-  );
-  await expect
-    .poll(() => drawer.evaluate((el) => el.getBoundingClientRect().right))
-    .toBeCloseTo(drawerWidth, 0);
-  await expect
-    .poll(async () => (await moreVisibility(page))?.opacity)
-    .toBe("1");
-  const openColX = await page
-    .locator(".app-shell-col")
-    .evaluate((el) => el.getBoundingClientRect().x);
-  const openMoreX = await page
-    .locator(
-      ".mobile-primary-action-host .more-action-trigger, .mobile-primary-action-host button",
-    )
-    .first()
-    .evaluate((el) => el.getBoundingClientRect().x);
-  expect(openColX).toBe(restColX);
-  expect(openMoreX).toBe(restMoreX);
-  expect(
-    (await moreVisibility(page))?.hit,
-    "More is covered by the open menu or scrim",
-  ).not.toBe("Challan settings");
+  await expect(page.locator(".shell-nav-drawer")).toBeVisible();
+  const behind = (await floating(page)).action;
+  expect(behind?.x).toBe(rest);
+  expect(behind?.hit).not.toBe("New challan");
   await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
-  await expect
-    .poll(async () => (await moreVisibility(page))?.opacity)
-    .toBe("1");
+  await expect(page.locator(".shell-nav-drawer")).toBeHidden();
 
-  // Calculator page: More hides with the capsule over the keypad.
   await page.getByRole("button", { name: "Calculator", exact: true }).click();
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-calculator-page-open",
-    "true",
+  const capsule = page.locator(
+    ".mobile-primary-action-host .page-primary-action",
   );
-  await expect
-    .poll(async () => (await moreVisibility(page))?.opacity)
-    .toBe("0");
-  let state = await moreVisibility(page);
-  expect(
-    state?.pointerEvents,
-    "More stops taking taps over the Calculator page",
-  ).toBe("none");
-  expect(state?.hit, "the keypad is reachable at the More spot").not.toBe(
-    "More job work actions",
-  );
-  await page
-    .getByRole("button", { name: "Close calculator", exact: true })
-    .click();
-  await expect(page.locator(".app-shell-root")).not.toHaveAttribute(
-    "data-calculator-page-open",
-    "true",
-  );
-  await expect
-    .poll(async () => (await moreVisibility(page))?.opacity)
-    .toBe("1");
-
-  // Search open: More hides with the capsule behind the Search page.
-  await page
-    .getByRole("button", { name: "Open navigation", exact: true })
-    .click();
-  await page
-    .locator(".shell-drawer-bottom")
-    .getByRole("button", { name: "Search", exact: true })
-    .click();
-  await expect(page.locator(".mobile-primary-action-host")).toHaveAttribute(
-    "data-search-open",
-    "true",
-  );
-  await expect
-    .poll(async () => (await moreVisibility(page))?.opacity)
-    .toBe("0");
-  state = await moreVisibility(page);
-  expect(
-    state?.pointerEvents,
-    "More stops taking taps behind the Search page",
-  ).toBe("none");
-  expect(state?.hit, "the Search page is reachable at the More spot").not.toBe(
-    "More job work actions",
-  );
-  await page.getByRole("button", { name: "Close search" }).click();
-  await expect(page.locator(".mobile-primary-action-host")).not.toHaveAttribute(
-    "data-search-open",
-    "true",
-  );
-  await expect
-    .poll(async () => (await moreVisibility(page))?.opacity)
-    .toBe("1");
+  await expect(capsule).toHaveCSS("opacity", "0");
+  await expect(capsule).toHaveCSS("pointer-events", "none");
 });
 
-test("phone: the More circle stays clear of the Filter circle in the boot frame and error state", async ({
+test("phone: the loading frame and a failed list keep the same floating buttons", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "Phone layout only");
-  await page.setViewportSize({ width: 390, height: 844 });
-
-  // Boot frame: hold the lazy Challans page chunk so the route skeleton paints.
   const chunk = hold();
   await page.route("**/assets/challans-*.js", async (route) => {
     await chunk.promise;
     await route.continue();
   });
-  await page.goto("/challans", { waitUntil: "domcontentloaded" });
-  await expect(
-    page.getByRole("status", { name: "Loading challans…" }),
-  ).toBeVisible();
-  await waitForFloatingFabs(page, { requireEnabled: false });
-  let geometry = await fabGeometry(page);
-  expect(geometry.more, "boot frame: More circle is present").not.toBeNull();
-  expect(
-    geometry.filter,
-    "boot frame: Filter circle is present",
-  ).not.toBeNull();
-  expect(
-    geometry.more!.x,
-    "boot frame: More sits clear of the Filter circle",
-  ).toBeGreaterThanOrEqual(geometry.filter!.right);
-  expect(
-    geometry.filterHit,
-    "boot frame: More never covers the Filter center",
-  ).not.toBe("Challan settings");
+  await page.goto("/challans", { waitUntil: "commit" });
+  await expect.poll(async () => (await floating(page)).filter).not.toBeNull();
+  await expect.poll(async () => (await floating(page)).buttons).toBe(1);
+  const loading = await floating(page);
   chunk.release();
   await page.unroute("**/assets/challans-*.js");
 
-  // Error state: the register fails, the page actions stay.
   await page.route(/\/api\/challans(\/drafts)?\?/, (route) =>
     route.fulfill({
       status: 500,
@@ -362,20 +100,12 @@ test("phone: the More circle stays clear of the Filter circle in the boot frame 
   await expect(page.getByRole("alert")).toContainText(
     "Could not load the challans. Check your connection and try again.",
   );
-  await waitForFloatingFabs(page, { requireFilterEnabled: false });
-  geometry = await fabGeometry(page);
-  expect(geometry.more, "error: More circle is present").not.toBeNull();
-  expect(geometry.filter, "error: Filter circle is present").not.toBeNull();
-  expect(
-    geometry.more!.x,
-    "error: More sits clear of the Filter circle",
-  ).toBeGreaterThanOrEqual(geometry.filter!.right);
-  expect(geometry.moreHit, "error: the More center tap hits More").toBe(
-    "Challan settings",
-  );
-  expect(geometry.capsuleLabel, "error: phone action label").toBe(
-    "New challan",
-  );
+  await expect
+    .poll(async () => (await floating(page)).action?.hit)
+    .toBe("New challan");
+  const failed = await floating(page);
+  expect(failed.buttons).toBe(1);
+  expect(failed.action?.x).toBe(loading.action?.x);
 });
 
 test("wide to phone resize keeps the shell and page mounted and the drawer works", async ({

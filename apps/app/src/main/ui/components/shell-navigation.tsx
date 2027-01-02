@@ -1,11 +1,10 @@
 import { memo, Suspense, useMemo } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { USER_ROLE_LABELS } from "@kataria-syntex/shared/access";
 import { lazyRoute } from "@/lib/lazy-route";
 import {
   WHATSAPP_TAB_PATH,
-  hasWorkTabs,
   isWhatsAppTab,
   useWorkTabs,
 } from "@/store/work-tabs";
@@ -14,13 +13,15 @@ import {
   prefetchRoute,
   prefetchRouteDataSoon,
 } from "@/ui/App";
+import { useConfirm } from "@/ui/components/confirm-dialog";
 import { sectionsFor, type NavItem } from "@/ui/components/nav-config";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 import { hasOpenWorkDialog } from "@/ui/lib/overlay-registry";
-import { blockWorkNavigation } from "@/ui/lib/save-guard";
+import { blockTabNavigation, blockWorkNavigation } from "@/ui/lib/save-guard";
+import { tabHasUnsavedWork } from "@/ui/lib/tab-work-state";
 import { WhatsAppIcon } from "./whatsapp-host";
 
 const NavItemLink = memo(function NavItemLink({
@@ -41,56 +42,80 @@ const NavItemLink = memo(function NavItemLink({
   const tooltip = useTooltip(collapsed ? item.label : undefined, {
     placement: "right",
   });
+  const navigate = useNavigate();
+  const { confirm, dialog } = useConfirm();
   return (
-    <NavLink
-      {...tooltip}
-      to={item.to}
-      end={item.end}
-      aria-label={circle ? item.label : undefined}
-      className={({ isActive }) =>
-        circle
-          ? cn(
-              "mobile-shell-circle mobile-drawer-settings",
-              isActive && "mobile-drawer-settings-active",
-            )
-          : cn("shell-nav-link", isActive && "shell-nav-link-active")
-      }
-      onPointerEnter={(event) => {
-        prefetchRoute(item.to);
-        prefetchRouteDataSoon(item.to);
-        tooltip.onPointerEnter(event);
-      }}
-      onPointerLeave={() => {
-        cancelRouteDataPrefetch(item.to);
-        tooltip.onPointerLeave();
-      }}
-      onFocus={(event) => {
-        prefetchRoute(item.to);
-        prefetchRouteDataSoon(item.to);
-        tooltip.onFocus(event);
-      }}
-      onBlur={() => {
-        cancelRouteDataPrefetch(item.to);
-        tooltip.onBlur();
-      }}
-      onClick={(event) => {
-        const allowTabbedTask =
-          !phone && item.to === "/settings" && hasWorkTabs();
-        if (
-          blockWorkNavigation(
-            allowTabbedTask ? { allowTabbedTask: true } : undefined,
-          ) ||
-          (!phone && hasOpenWorkDialog())
-        ) {
-          event.preventDefault();
-          return;
+    <>
+      <NavLink
+        {...tooltip}
+        to={item.to}
+        end={item.end}
+        aria-label={circle ? item.label : undefined}
+        className={({ isActive }) =>
+          circle
+            ? cn(
+                "mobile-shell-circle mobile-drawer-settings",
+                isActive && "mobile-drawer-settings-active",
+              )
+            : cn("shell-nav-link", isActive && "shell-nav-link-active")
         }
-        onNavigate?.();
-      }}
-    >
-      <item.icon aria-hidden />
-      {!circle && <span>{item.label}</span>}
-    </NavLink>
+        onPointerEnter={(event) => {
+          prefetchRoute(item.to);
+          prefetchRouteDataSoon(item.to);
+          tooltip.onPointerEnter(event);
+        }}
+        onPointerLeave={() => {
+          cancelRouteDataPrefetch(item.to);
+          tooltip.onPointerLeave();
+        }}
+        onFocus={(event) => {
+          prefetchRoute(item.to);
+          prefetchRouteDataSoon(item.to);
+          tooltip.onFocus(event);
+        }}
+        onBlur={() => {
+          cancelRouteDataPrefetch(item.to);
+          tooltip.onBlur();
+        }}
+        onClick={(event) => {
+          // With tabs, this link changes only the tab in front, so only unsaved
+          // work in that one is asked about. Settings opens over the tabs.
+          const tabId = phone ? null : useWorkTabs.getState().activeId;
+          const opensOver = tabId !== null && item.to === "/settings";
+          if (
+            tabId === null
+              ? blockWorkNavigation() || (!phone && hasOpenWorkDialog())
+              : blockTabNavigation() || hasOpenWorkDialog()
+          ) {
+            event.preventDefault();
+            return;
+          }
+          // A link opened in another browser tab leaves this page alone.
+          const inPlace =
+            event.button === 0 &&
+            !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+          if (tabId && inPlace && !opensOver && tabHasUnsavedWork(tabId)) {
+            event.preventDefault();
+            void confirm({
+              title: "Discard unsaved changes?",
+              description: "They will be lost.",
+              confirmLabel: "Discard",
+              destructive: true,
+            }).then((discard) => {
+              if (!discard || useWorkTabs.getState().activeId !== tabId) return;
+              navigate(item.to);
+              onNavigate?.();
+            });
+            return;
+          }
+          onNavigate?.();
+        }}
+      >
+        <item.icon aria-hidden />
+        {!circle && <span>{item.label}</span>}
+      </NavLink>
+      {dialog}
+    </>
   );
 });
 
@@ -116,7 +141,7 @@ const WhatsAppNavLink = memo(function WhatsAppNavLink({
       to={WHATSAPP_TAB_PATH}
       className={cn("shell-nav-link", active && "shell-nav-link-active")}
       onClick={(event) => {
-        if (blockWorkNavigation() || hasOpenWorkDialog()) {
+        if (blockTabNavigation() || hasOpenWorkDialog()) {
           event.preventDefault();
           return;
         }

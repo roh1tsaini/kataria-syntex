@@ -79,6 +79,7 @@ import {
 } from "@/ui/components/ui/empty";
 import { useIsManager } from "@/ui/hooks/use-access";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { usePinnedRows } from "@/ui/hooks/use-pinned-rows";
 import { nearestScrollContainer } from "@/ui/lib/scroll-container";
 import { cn } from "@/ui/lib/cn";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
@@ -370,6 +371,7 @@ const keepFilters = () => {};
 export function RegisterToolbar<Key extends string>({
   title,
   list = title,
+  criteriaKey,
   count,
   total,
   noun,
@@ -391,6 +393,7 @@ export function RegisterToolbar<Key extends string>({
   viewControl,
   actions,
   lead,
+  pinLead = false,
   figures,
   hideCount = false,
   countEnd,
@@ -401,6 +404,9 @@ export function RegisterToolbar<Key extends string>({
   /** Names this list where one title covers several, so each keeps its own
    *  row count for its next loading frame. */
   list?: string;
+  /** Changes with the list and everything that narrows or sorts it, so new
+   *  rows are read from the first one. */
+  criteriaKey: string;
   count?: number;
   /** Every record the filters choose from. */
   total?: number;
@@ -450,6 +456,8 @@ export function RegisterToolbar<Key extends string>({
   actions?: ReactNode;
   /** Chips that sit above the control line at every width. */
   lead?: ReactNode;
+  /** Keeps the chips pinned with the control line on a PC. */
+  pinLead?: boolean;
   /** Figures strip, summary table or one-line note between the control line
    *  and the count line. */
   figures?: ReactNode;
@@ -462,6 +470,7 @@ export function RegisterToolbar<Key extends string>({
   children?: ReactNode;
 }) {
   const phone = useFormFactor();
+  const pinnedRef = usePinnedRows(phone, criteriaKey);
   // Phone's Filter / Sort control is a solid circle with a crisp hairline
   // border beside the bottom-left Search circle, portalled into the shell's
   // host outside the animated page frame. The hidden anchor in this toolbar keeps the circle tied to the
@@ -682,18 +691,24 @@ export function RegisterToolbar<Key extends string>({
       )}
     </div>
   );
+  const leadRow = lead && <div className="register-lead">{lead}</div>;
   return (
     <div
-      className="register-tools"
-      data-has-actions={actions ? "true" : undefined}
-      data-has-lead={lead ? "true" : undefined}
+      ref={phone ? pinnedRef : undefined}
+      className="register-tools phone-pinned"
     >
-      {lead && <div className="register-lead">{lead}</div>}
-      <div className="register-heading">
-        <h2>{title}</h2>
-        {actions && <div className="register-heading-actions">{actions}</div>}
-      </div>
-      <>
+      {!pinLead && leadRow}
+      <div
+        ref={phone ? undefined : pinnedRef}
+        className="register-bar"
+        data-has-actions={actions ? "true" : undefined}
+        data-has-lead={pinLead && lead ? "true" : undefined}
+      >
+        {pinLead && leadRow}
+        <div className="register-heading">
+          <h2>{title}</h2>
+          {actions && <div className="register-heading-actions">{actions}</div>}
+        </div>
         {phone ? (
           hasControls ? (
             <>
@@ -807,26 +822,26 @@ export function RegisterToolbar<Key extends string>({
             {viewControl}
           </div>
         )}
-        {figures && <div className="register-figures">{figures}</div>}
-        <RegisterStatusLine
-          count={count}
-          total={total}
-          noun={noun}
-          detail={detail}
-          loading={pending}
-          knownCount={knownCount}
-          error={error}
-          hideCount={hideCount}
-          countEnd={countEnd}
-          searched={searched}
-          filters={filters}
-          onClearAll={onClearAll}
-          // A phone list has no search field, so a search it still holds from a
-          // wider window ends here.
-          clearable={rangeActive || (phone && searched)}
-          pinned={phone ? rangeControl : undefined}
-        />
-      </>
+      </div>
+      {figures && <div className="register-figures">{figures}</div>}
+      <RegisterStatusLine
+        count={count}
+        total={total}
+        noun={noun}
+        detail={detail}
+        loading={pending}
+        knownCount={knownCount}
+        error={error}
+        hideCount={hideCount}
+        countEnd={countEnd}
+        searched={searched}
+        filters={filters}
+        onClearAll={onClearAll}
+        // A phone list has no search field, so a search it still holds from a
+        // wider window ends here.
+        clearable={rangeActive || (phone && searched)}
+        pinned={phone ? rangeControl : undefined}
+      />
     </div>
   );
 }

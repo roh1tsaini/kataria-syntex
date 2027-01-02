@@ -30,6 +30,7 @@ import {
 import { apiError } from "../lib/api-error";
 import { getDb, type Database } from "../lib/db";
 import { deliver } from "../lib/delivery/index";
+import { dropPrintLines } from "../print/client";
 import { afterResponse, type AuthEnv } from "./auth-shared";
 
 const userId = uuid().toLowerCase();
@@ -79,6 +80,7 @@ usersRoute.put("/me", async (c) => {
   if (!body.success) return apiError(c, "invalid_request", 400);
   const auth = c.get("auth");
   await updateUser(getDb(c.env), appManager(auth), auth.userId, body.data);
+  await dropPrintLines(c.env, { userId: auth.userId });
   return c.json({ ok: true });
 });
 
@@ -93,6 +95,7 @@ usersRoute.put("/:id", async (c) => {
     id.data,
     body.data,
   );
+  await dropPrintLines(c.env, { userId: id.data });
   return c.json({ user: await managed(db, user) });
 });
 
@@ -110,6 +113,7 @@ for (const [action, blocked] of [
       id.data,
       blocked,
     );
+    await dropPrintLines(c.env, { userId: id.data });
     return c.json({ user: await managed(db, user) });
   });
 }
@@ -118,6 +122,7 @@ usersRoute.post("/:id/reset", async (c) => {
   const id = userId.safeParse(c.req.param("id"));
   if (!id.success) return apiError(c, "invalid_request", 400);
   await resetUser(getDb(c.env), appManager(c.get("auth")), id.data);
+  await dropPrintLines(c.env, { userId: id.data });
   return c.json({ ok: true });
 });
 
@@ -171,5 +176,6 @@ usersRoute.delete("/:id/devices/:deviceId", async (c) => {
     id.data,
     deviceId.data,
   );
+  await dropPrintLines(c.env, { deviceId: deviceId.data });
   return c.json({ ok: true });
 });

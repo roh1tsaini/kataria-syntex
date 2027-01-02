@@ -17,6 +17,22 @@ const entries: CatalogEntry[] = [
     keywords: "settings preferences configuration options",
   },
   {
+    id: "order-numbers",
+    category: "settings",
+    title: "Order numbers",
+    href: "/settings?section=orders",
+    keywords:
+      "order settings numbering prefix next suffix restart 1 april financial year",
+  },
+  {
+    id: "challan-types",
+    category: "settings",
+    title: "Challan types",
+    href: "/settings?section=challans",
+    keywords:
+      "challan settings numbers numbering prefix next suffix restart 1 april financial year terms custom delivery job work",
+  },
+  {
     id: "appearance",
     category: "settings",
     title: "Appearance",

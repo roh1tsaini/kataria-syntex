@@ -48,9 +48,8 @@ import {
   ReadyOrderRowsPicker,
   finishesOrder,
   isOrderRowReady,
-  reopenCountForEdit,
-  reopenWarningText,
 } from "@/ui/components/challan-delivery-groups";
+import { reopenCountForEdit, reopenWarningText } from "@/ui/lib/challan-words";
 import {
   ChallanFormActions,
   ChallanHead,

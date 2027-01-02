@@ -1,8 +1,5 @@
-import type { CSSProperties } from "react";
-import type { ReactNode } from "react";
-import { Check } from "lucide-react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
-import { Button } from "@/ui/components/ui/button";
 import { DotsButton } from "@/ui/components/dots-button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import {
@@ -17,6 +14,7 @@ import {
   RegisterCardHeader,
 } from "@/ui/components/register-chrome";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
 import { cn } from "@/ui/lib/cn";
 import { loadedRowHeights, loadingRows } from "@/ui/lib/loaded-shape";
 import "@/ui/styles/color-recipes.css";
@@ -363,28 +361,10 @@ const COLUMNS: Record<RegisterKind, readonly LoadingColumn[]> = {
       cell: <Checkbox aria-label="Select" disabled />,
     },
     ...LOT_COLUMNS,
-    {
-      ...ACTIONS,
-      width: "12.25rem",
-      cell: (
-        <div className="register-row-actions jw-row-actions-group">
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="whitespace-nowrap shrink-0"
-            disabled
-          >
-            <Check aria-hidden />
-            Mark returned
-          </Button>
-          <LoadingMoreButton />
-        </div>
-      ),
-    },
+    ACTIONS,
   ],
   lotsReadOnly: [...LOT_COLUMNS, ACTIONS],
-  lotsReturned: [...LOT_COLUMNS, { ...ACTIONS, width: "12.25rem" }],
+  lotsReturned: [...LOT_COLUMNS, ACTIONS],
 };
 
 /**
@@ -649,12 +629,7 @@ function LoadingCard({ kind }: { kind: RegisterKind }) {
             </div>
           </RegisterCardHeader>
           {facts("w-11/12")}
-          <RegisterCardActions status={<span aria-hidden />}>
-            {selectable && (
-              <Button type="button" variant="outline" size="sm" disabled>
-                Mark returned
-              </Button>
-            )}
+          <RegisterCardActions>
             <LoadingMoreButton />
           </RegisterCardActions>
         </>
@@ -745,6 +720,8 @@ export function RegisterRowsSkeleton({
   const columns = COLUMNS[kind];
   const rows = loadingRows(list);
   const heights = loadedRowHeights(list, phone);
+  const tableRef = useRef<HTMLDivElement>(null);
+  useRegisterLayout(tableRef);
   return (
     <div role="status" aria-label={label} className="register-loading">
       <span className="sr-only">{label}</span>
@@ -763,7 +740,7 @@ export function RegisterRowsSkeleton({
           ))}
         </div>
       ) : (
-        <div className="register-table-scroll" aria-hidden>
+        <div ref={tableRef} className="register-table-scroll" aria-hidden>
           <table className="data-table" style={registerTableStyle(kind)}>
             <RegisterColumns kind={kind} />
             <thead>

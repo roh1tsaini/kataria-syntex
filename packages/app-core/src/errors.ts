@@ -25,12 +25,12 @@ const SERVER_MESSAGES = {
   invalid_order_transition:
     "This order cannot move to that status. Reload it and check each line's status.",
   operation_number_unavailable:
-    "This challan has run out of numbers. Set a new prefix and next number in Challan settings.",
+    "This challan has run out of numbers. Set a new prefix and next number in Settings.",
   operation_revision_changed:
     "This entry changed. Reopen it before saving your changes.",
   challan_type_fixed: "A saved challan keeps its challan type.",
   challan_type_missing:
-    "This challan was deleted or is not set up yet. Check Challan settings, then save again.",
+    "This challan was deleted or is not set up yet. Check it in Settings, then save again.",
   challan_type_taken: "Another challan already has this name.",
   challan_type_ready: "Someone else has just set this challan up.",
   challan_draft_empty: "Nothing to save yet.",
@@ -65,6 +65,11 @@ const SERVER_MESSAGES = {
   unauthorized: "Your session expired. Sign in again.",
   ai_connections_off:
     "AI connections are switched off. An admin can switch them on in Settings.",
+  // printing on another PC
+  print_station_offline: "That PC is no longer online. Choose another one.",
+  print_printer_changed:
+    "That printer changed or was removed on the PC. Choose again.",
+  print_unavailable: "Printing on another PC is not available right now.",
   // auth / otp
   invalid_code: "That code was not accepted. Check it and try again.",
   rate_limited: "Too many attempts. Wait a moment and try again.",

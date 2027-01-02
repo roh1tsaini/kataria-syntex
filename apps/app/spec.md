@@ -101,7 +101,19 @@ flowchart LR
 
 ## Settings
 
-- Settings sections are `Account`, `Connected devices`, `AI connections` (main admin and admins only), `Appearance`, `Controls`, `Updates` and device `Permissions` (camera and install on Android).
+- **Every setting lives in Settings.** No page has settings of its own. What a tool keeps for itself, such as a sort, a zoom or the calculator's side, stays with the tool.
+- Settings has three groups, and a person sees only the sections they may open:
+
+| Group        | Sections                                                                                                          |
+| ------------ | ----------------------------------------------------------------------------------------------------------------- |
+| **Business** | `Orders` for who may edit Orders, `Challans` for everyone who sees Challans                                       |
+| **Account**  | `Account`, `Connected devices`, `AI connections` (main admin and admins only)                                     |
+| **App**      | `Appearance`, `Controls`, `Printing` (desktop app only), `Updates`, `Permissions` (camera and install on Android) |
+
+- **Which firm.** `Orders` and `Challans` belong to one firm. With more than one firm a select in the heading says which, starting with the firm in use. It changes only what Settings shows, never the firm the app works in. With one firm there is nothing to choose.
+- `Orders` holds [how orders are numbered](#order-numbers). `Challans` lists the two fixed challans and the custom ones, and opens [the settings of each](#challan-types).
+- **Saving.** These two sections save with **Save**, which appears with **Cancel** once something has changed. Leaving with unsaved changes asks once, whichever way out is taken. Everything else in Settings applies at once.
+- On a PC Settings opens on the section used last since the app was started, or on `Appearance`. A phone opens on its list of sections.
 - `Account` shows name, phone, optional email and `Sign out`.
 - `Connected devices` lists the user's own devices and offers `Sign in device`.
 - `Appearance` holds one theme card: color mode, theme, contrast and text size. Contrast is one percentage for text, borders and surfaces together, and 100% is the normal look. Contrast and text size change with minus and plus.
@@ -109,15 +121,22 @@ flowchart LR
 - Themes have simple names: Threads (the default), Teal, Indigo, Blue, Green, Brown, Orange, Pink, Purple, Slate and Black.
 - Every on/off setting is a toggle switch on phone and PC.
 - `Controls` on Electron includes **Start with system** on Windows and macOS. An app started by the computer stays minimized until someone opens it; opening it by hand always shows the window. Closing the window hides it and leaves the app ready in the background tray; the tray offers Open and Quit. Linux keeps the setting disabled because Electron login items are unavailable there.
+- `Printing` on the desktop app has **Print from other devices** and **Name of this PC** ([rules](#printing-on-another-pc)).
 - Admins can manage staff inside the app ([Users and staff access](#users-and-staff-access)).
 
 ```mermaid
 flowchart LR
-  Settings["Settings"] --> Account["Account: name, phone, optional email, Sign out"]
+  Settings["Settings"] --> Orders["Orders: prefix, next number, suffix, 1 April restart"]
+  Settings --> Challans["Challans: the two fixed ones and the custom ones"]
+  Challans --> One["One challan: name, numbers, terms, Delete"]
+  Orders -.-> Firm["For the firm picked in the heading"]
+  Challans -.-> Firm
+  Settings --> Account["Account: name, phone, optional email, Sign out"]
   Settings --> Devices["Connected devices: own devices, Sign in device"]
   Settings --> Ai["AI connections: let AI apps in, main admin and admins only"]
   Settings --> Appearance["Appearance: color mode, theme, contrast, text size"]
   Settings --> Controls["Controls and Updates"]
+  Settings --> Printing["Printing on the desktop app"]
   Settings --> Permissions["Permissions on Android: camera and install"]
 ```
 
@@ -148,7 +167,7 @@ flowchart TD
 
 - **Desktop (Windows and Linux):** the app looks for a new version every 15 minutes for as long as it runs: on screen, minimized or in the tray. It also looks when the computer wakes or is unlocked, and tries again within minutes after a lost connection. A new version downloads by itself. The sidebar shows one row: **Updating** with the percentage, then **Restart to update**.
 - **Restart by itself:** a downloaded update restarts the app when nobody is using it. Out of sight (in the tray, minimized or behind the lock screen), 1 minute without a key, click or movement is enough. On screen it takes 10 minutes.
-- **What it waits for:** a form with unsaved changes, a save without an answer, an open question or small popup, ticked rows, a print, files on their way to WhatsApp, or an offline computer. It tries once for each version, and closing the app also installs it.
+- **What it waits for:** a form with unsaved changes, a save without an answer, an open question or small popup, ticked rows, a print here or for another device, files on their way to WhatsApp, or an offline computer. It tries once for each version, and closing the app also installs it.
 - **Nothing is lost:** the app opens again on the same page with the same work tabs, each with its search, filters, sort and scroll place, the open order or Settings section, and the calculator with its sums. A window that was hidden, minimized or behind other windows stays that way.
 - **Desktop (macOS):** the sidebar shows **Download update**, and the person installs it.
 - **Web:** the wide sidebar shows **Reload to update**. A phone browser shows nothing and gets the new version the next time the page opens. A page never reloads by itself.
@@ -282,7 +301,7 @@ flowchart TD
 - On PC, collapsing the sidebar keeps the company switcher in the top company row. It never moves down to the footer.
 - One visible title per screen and section app-wide. Anti-slop micro-copy and minimal scrollbar rules live in [design.md](design.md).
 - The phone menu slides over the page from the left, and the page behind it does not move. The name and company stay at its top, Settings and Search at its bottom, and the pages between them scroll. The phone floating primary button shrinks on scroll.
-- **Wide work tabs multitask.** On layouts with work tabs, staff can switch, open, reorder and close tabs while another tab has an open task page or unsaved form. Each tab keeps its own page, task layers, scroll position and unsaved form state, and switching tabs never turns an open task into a blocking overlay. Phone and Android layouts without work tabs keep the single-page blocking behaviour.
+- **Wide work tabs multitask.** On layouts with work tabs, staff can switch, open, reorder and close tabs while another tab has an open task page or unsaved form. Each tab keeps its own page, task layers, scroll position and unsaved form state, and switching tabs never turns an open task into a blocking overlay. A sidebar link and Search change only the tab in front, so unsaved work in another tab never stops them. In the same tab, a sidebar link closes an open record or an untouched form at once, and asks once before it discards unsaved changes. Phone and Android layouts without work tabs keep the single-page blocking behaviour.
 - **Unsaved tab close.** Closing a tab with unsaved work first shows that tab and warns that its changes will be discarded. Cancel keeps the tab active with its draft, and confirming discards the draft and moves to the neighbouring tab. A pending or uncertain save and an open modal dialog still block tab changes until finished or closed.
 - **One editor per record.** A record or saved draft can be open for editing in only one work tab at a time. Trying to edit the same record in another tab returns to the existing editor tab and keeps the other tab's previous page. Separate new blank forms and different records may stay open in separate tabs. Server revision checks remain the final guard across windows and devices.
 - **Settings from a task.** On tabbed wide layouts, Settings opens while a task form or read-only task page is open and keeps all tabs and drafts. Closing Settings returns to the same task page and draft. A pending save or open modal dialog still blocks Settings.
@@ -368,24 +387,9 @@ How yarn moves from an order to a job worker, back and out again is owned by [or
 
 ### Order numbers
 
-- **Order settings**, the gear on the Orders page, holds a prefix, a suffix, the next number and an optional restart every 1 April. Until the firm changes it, orders count from `ORD-1`.
+- [Settings](#settings), **Orders**, holds a prefix, a suffix, the next number and an optional restart every 1 April. Until the firm changes it, orders count from `ORD-1`.
 - They follow the same rules as challan numbers in [Numbering](#numbering). A change affects new orders only.
 - Orders are never printed, so there is no name and no terms.
-
-### Opening a record
-
-- Tapping a record opens its view. Editing is a separate step from there, or from the three-dot menu.
-- Anyone who may view an area can open the views in it.
-
-### Page settings
-
-- A gear at the top of a page opens the settings of that page only, as a popup on a PC.
-- A page with nothing to set has no gear.
-
-| Page         | What its gear holds                                                      |
-| ------------ | ------------------------------------------------------------------------ |
-| **Orders**   | How orders are numbered                                                  |
-| **Challans** | The two fixed challans and the custom ones, with their terms and numbers |
 
 ```mermaid
 flowchart LR
@@ -393,8 +397,13 @@ flowchart LR
   Form -->|"Row 2"| O2["ORD-6"]
   O1 --> Own["Each has its own progress and finish"]
   O2 --> Own
-  Gear["Gear on Orders: prefix, next number, suffix"] -->|"gives the number"| Form
+  Set["Settings, Orders: prefix, next number, suffix"] -->|"gives the number"| Form
 ```
+
+### Opening a record
+
+- Tapping a record opens its view. Editing is a separate step from there, or from the three-dot menu.
+- Anyone who may view an area can open the views in it.
 
 ### One job for each page
 
@@ -408,7 +417,7 @@ Each page answers one question, and no page repeats another page's list.
 | **Challans** | Which papers did we make?  | Drafts, the two fixed challans and the custom ones      |
 
 - **Home opens with a greeting.** One line above the board says **Good morning** (from 4 am), **Good afternoon** (from 12 noon) or **Good evening** (from 5 pm until 4 am) with the person's name, the weekday, the date and the time. It follows the clock in India and never says good night. Someone with no access yet sees the welcome message instead.
-- **The board is the only place for progress.** Every order that needs work stands on it as a card with the one button for its next step: **Send**, **Mark returned** or **Deliver**. Finished and cancelled orders leave the board.
+- **The board is the only place for progress.** Every order that needs work stands on it as a card, and the card's menu has its next step: **Send to job work**, **Mark returned** or **Make delivery challan**. Finished and cancelled orders leave the board.
 - **Part-sent orders stand in more than one column,** each card with its own quantity. With 60 of 100 cones sent, 40 stand under **Not sent** and 60 under **With job worker**.
 - **Cards are never dragged.** A card moves when its challan or return is saved, so the counts stay true.
 - Several cards can be ticked to make one challan or one return.
@@ -450,11 +459,11 @@ flowchart LR
 
 - **Settings of each challan:** prefix, starting number, suffix, an optional restart every 1 April, and printed terms. A custom one also has its name. Each firm has its own.
 - **First use:** the first time someone makes a fixed challan in a firm, a small popup asks these settings, once for each of the two. Then the challan opens, or the save carries on. It asks wherever that challan starts: New challan, another **Challan type** in the form, Home, Orders, Job Work, re-dyeing, or a draft being saved as a challan. **Cancel** goes back and keeps everything typed.
-- Anyone who may make that challan can answer the popup. Challan settings can set it up earlier, and say **Not set up yet** until then. When two people answer at once, the first answer stands and both carry on with it.
-- **Challan settings** can be seen by everyone who sees Challans. Adding and changing need **Edit** on Challans, deleting a custom challan needs the Delete switch.
+- Anyone who may make that challan can answer the popup. [Settings](#settings) can set it up earlier, and says **Not set up yet** until then. When two people answer at once, the first answer stands and both carry on with it.
+- **Who:** everyone who sees Challans can see these settings. Adding and changing need **Edit** on Challans, deleting a custom challan needs the Delete switch.
 - A custom challan cannot take a fixed name or the name of another one. Capitals and spaces do not count as a difference.
 - Two challans may print the same numbers. The form says so and still saves.
-- The form of a new challan offers the two fixed ones, then the custom ones by name. It opens on the one used last, or on Delivery Challan.
+- The form of a new challan offers the two fixed ones, then the custom ones by name. In **Challans** it opens on the chip in view: Job Work Delivery Challan there starts a job work challan. From **Drafts**, or from Search, it opens on the one used last, or on Delivery Challan. The person can still pick another one in the form.
 - A change of name, prefix, suffix, numbers or terms leaves the name and number of saved challans as they were printed. Terms print as they are now.
 - Saved challans of a deleted custom challan still open and print, without terms.
 - Challan rows are entered directly. There is no separate packing step and no packed stock.
@@ -486,7 +495,7 @@ flowchart LR
 
 - Each challan counts up by one from the starting number its firm chose.
 - The prefix and suffix are optional, each up to 24 characters. Without them the challan prints a plain number.
-- The next number can be changed at any time in Challan settings. One challan never prints the same number twice, so a number already used is refused. Going back to an earlier prefix while the count is below numbers it already printed is refused too.
+- The next number can be changed at any time in Settings. One challan never prints the same number twice, so a number already used is refused. Going back to an earlier prefix while the count is below numbers it already printed is refused too.
 - With the restart on, the count goes back to 1 every 1 April, and a number may repeat in another financial year.
 
 #### Typing a number
@@ -504,7 +513,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  New["New challan: opens on the one used last"] --> DC["Delivery Challan"]
+  New["New challan: opens on the chip in view, else the one used last"] --> DC["Delivery Challan"]
   New --> JW["Job Work Delivery Challan"]
   New --> PO["A custom challan"]
   DC --> Set{"Set up in this firm?"}
@@ -572,24 +581,36 @@ flowchart LR
 - Blank terms omits the entire Terms & Conditions section.
 - Blank Delivery At is omitted.
 - Blank `GSTIN`, `PAN`, contact phone and mobile values are omitted when printing.
-- **One PDF is the paper.** Viewing, printing and sharing a challan all use the same PDF, so what is seen is what prints. The file is named after the challan, such as `Delivery Challan DC1-2.pdf`.
-- **A challan opens on its paper.** Every challan shows its PDF first, every time. **Details** beside it shows the saved record: figures, facts, boxes, tare working and order links. Edit, Print and Share are in reach from both, and Print 3 copies is in the more menu. On a PC a challan is a whole page, never a popup, and Back returns to where it was opened.
+- **One PDF is the paper.** Viewing, printing and sharing all use the PDF on screen, so what is seen is what prints. The file is named after the challan, such as `Delivery Challan DC1-2.pdf`.
+- **The zoom is remembered on each device.** A PDF opens at the size someone last set there with the buttons, the wheel, a pinch or **Fit page**: one size for challans (A5) and one for labels (A4). It is never sent to other devices. Pressing the percent goes back to the full width. A double tap or double click only looks closer for a moment.
+- **A challan opens on its paper.** Every challan shows its PDF first, every time. **Branded label** and **Non-branded label** beside it show its [carton labels](#carton-labels), and **Details** shows the saved record: figures, facts, boxes, tare working and order links. Edit, Print and Share are in reach from all four, and Print 3 copies, always of the challan, is in the more menu. From **Details**, Print and Share take the challan. On a PC a challan is a whole page, never a popup, and Back returns to where it was opened.
 - A job work record opened from **Job work** opens on its yarn, and **View challan** in its more menu opens the paper. A **No challan** record has no paper, and a draft never shows as one.
-- A list row can print and share a challan without opening it.
+- A list row can print and share a challan without opening it, with the same choice of where.
 - The paper is A5 landscape with the Original on the left and the Duplicate on the right. A Triplicate prints on its own sheet with a blank right half.
 - A long challan continues on numbered pages that repeat the firm, party and number, and the totals always cover the whole challan. A very long address, order list, remark or terms text prints on continuation pages.
 
-| App     | Print                                                                                                         | Share                                                                       |
+| App     | Print on this device                                                                                          | Share                                                                       |
 | ------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | Web     | The browser's print window. A browser that cannot print inside a page opens the PDF in a new tab, or saves it | The device's share sheet where the browser can send files, and **Save PDF** |
 | Desktop | The system print window                                                                                       | The app's own WhatsApp tab, and **Save PDF** with a folder to choose        |
 | Android | The system print screen                                                                                       | The system share sheet                                                      |
 
+All three can also [print on another PC](#printing-on-another-pc) while one is online.
+
 ```mermaid
 flowchart LR
-  Record["Saved challan"] --> Pdf["One PDF"]
+  Record["Saved challan"] --> Pick{"On screen"}
+  Pick -->|"Challan, shown first"| Paper["A5 challan"]
+  Pick -->|"Branded label"| Own["A4 labels, our firm on top"]
+  Pick -->|"Non-branded label"| Plain["A4 labels, the party on top"]
+  Paper --> Pdf["One PDF"]
+  Own --> Pdf
+  Plain --> Pdf
   Pdf --> See["Viewer"]
-  Pdf --> Print["Print"]
+  Pdf --> Print{"Print: is another PC online?"}
+  Print -->|"No"| Here["This device"]
+  Print -->|"Yes, and the person chooses"| Here
+  Print -->|"Yes, and the person chooses"| There["That PC's printer"]
   Pdf --> Share{"Share"}
   Share -->|"Web"| Sheet["Share sheet or Save PDF"]
   Share -->|"Desktop"| Pc["WhatsApp tab or Save PDF"]
@@ -597,6 +618,35 @@ flowchart LR
 ```
 
 - Closing the print window, the share sheet or the Save window is not an error.
+
+### Printing on another PC
+
+Any PC that runs the desktop app and has a printer can print for the phone, the website and other PCs.
+
+- **Any number of PCs, and the person picks one.** Every PC online is listed by its name, also when there is only one. The app never chooses.
+- **Only what is online is offered.** With no PC online there is no trace of remote printing, and Print works as in the table above. A PC that sleeps, quits or loses its network is off the list within about half a minute, at once when it closes or goes to sleep properly.
+- **Who:** everyone who may see the challan. The server checks that before the job goes out.
+- **What:** the challan, 3 copies of it, the branded labels or the non-branded labels. The PC reads the record with the sign-in of the person using it and makes the same PDF as the viewer. When that person may not see the record, nothing prints and the sender reads why.
+- **Any printer, any brand.** Every printer entry of the PC is listed by its Windows name, without PDF writers, fax and OneNote. A printer added twice in Windows, such as `Labels, tray 2`, is two entries and works as a preset: what the app does not set, such as the tray and the quality, stays as that entry has it.
+- **Options:** printer, copies, paper size, pages, and two-sided and color only where that printer has them. What could not be read from the printer is not offered. Paper starts at the document's own, A5 for a challan and A4 for labels. The printer, paper, two-sided and color chosen last are remembered on the device for that PC and document; copies and pages always start at 1 and All.
+- **Another paper size** never enlarges. A challan on A4 keeps its real size on the top half. What does not fit is scaled down, and one line says so.
+- **One notification** follows the job: sent, printing, printed, or why not. **Cancel** works until the PC takes the job. **Printed** means the printer's queue took it; paper, ink and jams are not known.
+- **At most once.** A job not taken in 60 seconds expires and never prints later. When the line drops in the middle, the app says that it may have printed and never repeats it by itself.
+- **On the PC** the app must run: open, minimized, in the tray or behind the lock screen, but not asleep. Settings has **Print from other devices**, on from the start when the PC has a printer, and **Name of this PC**, which starts as the computer's name. Printing on the PC itself keeps the system print window.
+- An update waits for a running job before it restarts the app.
+
+The states are in [state-machines.md](state-machines.md#printing-on-another-pc).
+
+### Carton labels
+
+- Every saved challan with box rows has labels: delivery, job work and custom. Nothing is asked first; they are made when someone goes to them.
+- **One label for each box row**, in the order and with the box numbers of the printed challan. On a job work challan the party is the job worker.
+- **Branded label** has our firm's name in the heading and the party in a row of its own. **Non-branded label** has the party in the heading, and our name is nowhere on it or in the file's own details.
+- A label shows the lot, carton number, cheese (cones), denier, shade (color), gross, tare (the row's whole tare), net and `Note: Please do not mix different lots.` A row marked **Bag** says **Bag no.** in place of **Carton no.**
+- A value the row does not have is left out with its name, and the rest stays in place. Gross and net without a weight show `-`. A long name prints smaller, on more lines when needed, and is never cut.
+- Labels print on A4 portrait, six equal parts to a sheet, 105 by 99 mm each, filled left to right, then down. Thin dashed lines show the one cut down and the two across. Parts left over on the last sheet stay blank.
+- Files are named `Branded labels DC1-2.pdf` and `Labels DC1-2.pdf`.
+- Labels are cut by size, so they print at **Actual size**, also on another PC. The PDF asks for it and the app passes A4. A browser, a phone's print screen or a printer's own settings can still shrink a page, so **Fit to page** must be off there.
 
 ## Controls
 

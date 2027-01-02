@@ -1,6 +1,24 @@
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
-import { changeOrderStatus, fetchOrder } from "@/lib/business-api";
+import { warmLater } from "@/lib/warm-code";
+
+// Home lists orders but checks a whole one only when it is changed, so the
+// schemas behind these two calls stay out of its first load.
+const orderApi = () => import("@/lib/business-api");
+warmLater(orderApi);
+
+export async function fetchOrder(
+  companyId: string,
+  id: string,
+): Promise<OrderRecord> {
+  return (await orderApi()).fetchOrder(companyId, id);
+}
+
+export async function changeOrderStatus(
+  ...args: Parameters<typeof import("@/lib/business-api").changeOrderStatus>
+): Promise<OrderRecord> {
+  return (await orderApi()).changeOrderStatus(...args);
+}
 
 /**
  * The reopen's first step landed but its second did not: the order now sits

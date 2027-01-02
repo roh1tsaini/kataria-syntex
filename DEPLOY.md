@@ -163,6 +163,25 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 - The app Worker runs one daily cron (`30 20 * * *`, 02:00 India time) that clears expired sign-in state, old save receipts, diagnostics, and Logs entries and Recycle bin records older than 30 days. Keep it daily: each run wakes TiDB, which spends the free allowance while awake.
 - Diagnostics D1 is prepared but not set up: schema `apps/app/diagnostics-migrations/0001_diagnostics.sql`, optional binding `DIAGNOSTICS_DB`.
 
+## Printing line
+
+The app Worker holds one SQLite Durable Object, `PrintDesk`, bound as `PRINT_DESK` in `apps/app/wrangler.jsonc`. It keeps the live lines to the PCs that print for other devices ([rules](apps/app/spec.md#printing-on-another-pc)). Nothing needs to be set up: `exports` in that file makes the class with the next deploy, and there is no migration to run and no secret.
+
+- **Rollback:** Cloudflare cannot roll the Worker back to a version from before the class existed ([lifecycle](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)). Deploy a fixed version instead. Removing or renaming the class needs its own `exports` entry.
+- **Each deploy may drop the lines.** The PCs come back by themselves within seconds.
+- **Without it,** or past the free allowance, the app works as usual and only offers no other PC.
+
+Free plan limits ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [limits](https://developers.cloudflare.com/durable-objects/platform/limits/), checked 2 January 2027) and the estimated use of 5 PCs online all day with 300 prints and 2,000 looks at the list. The use is an estimate, not a measurement.
+
+| Each day        | Free plan   | Estimate | How                                                                                                                        |
+| --------------- | ----------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Requests        | 100,000     | 5,300    | 28,800 pings count as 1,440 (20 to 1), 300 prints at 6, 2,000 looks at the list                                            |
+| Duration        | 13,000 GB-s | 400      | 300 prints of 10 seconds at 0.128 GB. 2,300 if every one took a minute. Waiting lines hibernate, and pings are not charged |
+| Rows written    | 100,000     | 3,000    | 10 for each print, its alarm and its deletion included                                                                     |
+| Worker requests | 100,000     | 3,200    | Shared with the rest of the app. Each reads the session in TiDB once                                                       |
+
+A past limit answers with an error until 00:00 UTC, and nothing is billed.
+
 ## Database changes
 
 1. Edit `apps/app/src/server/db/schema.ts` (and its re-exported domain modules) within an authorized code task.

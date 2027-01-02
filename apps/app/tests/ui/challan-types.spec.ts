@@ -4,20 +4,12 @@ import { setUpChallan } from "../fixtures/sample-api";
 import { expect, test } from "./fixtures/app";
 
 const COMPANY = "test-company";
-const typesPage = (page: Page) =>
-  page.locator('[data-work-page="challan-types"]');
-const typeDetails = (page: Page) =>
-  page.locator('[data-work-page="challan-type-details"]');
-const typeForm = (page: Page) =>
-  page.locator('[data-work-page="challan-type"]');
-
-async function openTypes(page: Page) {
-  await page.goto("/challans");
-  await page
-    .getByRole("button", { name: "Challan settings", exact: true })
-    .click();
-  await expect(typesPage(page)).toBeVisible();
-}
+const settings = (page: Page) =>
+  page.locator("[data-settings-dialog], [data-settings-page]");
+const save = (page: Page) =>
+  settings(page).getByRole("button", { name: "Save", exact: true });
+const back = (page: Page) =>
+  page.getByRole("button", { name: "Back to Challans", exact: true });
 
 /** A firm where nobody has set up a challan yet. */
 function forgetChallans(sample: DevInstance) {
@@ -26,11 +18,9 @@ function forgetChallans(sample: DevInstance) {
 
 const setup = (page: Page, name: string) =>
   page.getByRole("dialog", { name, exact: true });
+/** One challan's row in Settings, which is a button from edge to edge. */
 const listRow = (page: Page, name: string) =>
-  typesPage(page)
-    .getByRole("row")
-    .or(typesPage(page).getByRole("listitem"))
-    .filter({ has: page.getByRole("button", { name, exact: true }) });
+  settings(page).getByRole("button", { name: new RegExp(`^${name}`) });
 const pick = async (page: Page, name: string) => {
   await page.getByRole("combobox", { name: "Challan type" }).click();
   await page.getByRole("option", { name, exact: true }).click();
@@ -41,114 +31,116 @@ test("the two fixed challans are always there, and can be set up early", async (
   sample,
 }) => {
   forgetChallans(sample);
-  await openTypes(page);
-  const settings = typesPage(page);
-  await expect(settings.locator("h2.section-title")).toHaveText([
-    "Delivery Challan",
+  await page.goto("/settings?section=challans");
+  const pane = settings(page);
+  await expect(pane.locator("h2.settings-group-title")).toHaveText([
+    "Standard challans",
     "Custom challans",
   ]);
-  const row = listRow(page, "Job Work Delivery Challan");
-  await expect(row).toContainText("Not set up yet");
-  await expect(settings).toContainText("None yet");
+  await expect(pane.getByText("Not set up yet")).toHaveCount(2);
 
-  await row.getByRole("button", { name: /^More actions/ }).click();
-  await expect(page.getByText("Delete", { exact: true })).toHaveCount(0);
-  await page.getByText("Set up", { exact: true }).click();
-  const form = typeForm(page);
-  // Its name and what it does are not questions.
-  await expect(form.getByLabel("Name", { exact: true })).toHaveCount(0);
-  await expect(form.getByRole("radio")).toHaveCount(0);
-  await form.getByLabel("Prefix", { exact: true }).fill("JW/");
-  await form.getByLabel("Start from", { exact: true }).fill("12");
-  await form.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(row).toContainText("JW/12");
-
-  await row
-    .getByRole("button", { name: "Job Work Delivery Challan", exact: true })
-    .click();
-  const details = typeDetails(page);
-  await expect(details).toContainText("JW/12");
+  // The whole row opens it, not the small button alone.
+  await pane
+    .locator("#setting-challan-job_work")
+    .click({ position: { x: 20, y: 20 } });
   await expect(
-    details.getByRole("button", { name: "Delete", exact: true }),
+    pane.getByRole("heading", { name: "Job Work Delivery Challan", level: 2 }),
+  ).toBeFocused();
+  // Its name and what it does are not questions.
+  await expect(pane.getByLabel("Name", { exact: true })).toHaveCount(0);
+  await expect(
+    pane.getByRole("button", { name: "Delete custom challan" }),
   ).toHaveCount(0);
+  await pane.getByLabel("Prefix", { exact: true }).fill("JW/");
+  await pane.getByLabel("Start from", { exact: true }).fill("12");
+  await expect(pane.getByRole("status")).toHaveText("JW/12");
+  await save(page).click();
+
+  const row = listRow(page, "Job Work Delivery Challan");
+  await expect(row).toContainText("Next JW/12");
+  await expect(row).toBeFocused();
+  await expect(pane.getByText("Not set up yet")).toHaveCount(1);
+  await expect(save(page)).toHaveCount(0);
 });
 
 test("a custom challan is added, renumbered and deleted", async ({ page }) => {
-  await openTypes(page);
-  const add = page.getByRole("button", {
-    name: "Add custom challan",
-    exact: true,
-  });
-  await add.click();
-  const form = typeForm(page);
-  const save = form.getByRole("button", {
-    name: "Add custom challan",
-    exact: true,
-  });
-  const name = form.getByLabel("Name", { exact: true });
-  await expect(form.getByLabel("Prefix", { exact: true })).toHaveValue("");
-  await save.click();
-  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await page.goto("/settings?section=challans");
+  const pane = settings(page);
+  await pane.getByRole("button", { name: "Add custom challan" }).click();
+  const name = pane.getByLabel("Name", { exact: true });
+  await expect(pane.getByLabel("Prefix", { exact: true })).toHaveValue("");
+  await save(page).click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription("Enter a name.");
 
   // A fixed name is taken, and nothing typed is lost.
   await name.fill("delivery  challan");
-  await form.getByLabel("Prefix", { exact: true }).fill("EXP/");
-  await form.getByLabel("Start from", { exact: true }).fill("41");
-  await form.getByLabel("Suffix", { exact: true }).fill("/26");
-  await form.getByLabel("Terms", { exact: true }).fill("Export terms.");
-  await expect(form.locator(".challan-type-preview-value")).toHaveText(
-    "EXP/41/26",
+  await expect(name).not.toHaveAttribute("aria-invalid", "true");
+  await pane.getByLabel("Prefix", { exact: true }).fill("EXP/");
+  await pane.getByLabel("Start from", { exact: true }).fill("41");
+  await pane.getByLabel("Suffix", { exact: true }).fill("/26");
+  await pane.getByLabel("Terms", { exact: true }).fill("Export terms.");
+  await expect(pane.getByRole("status")).toHaveText("EXP/41/26");
+  await save(page).click();
+  await expect(name).toHaveAccessibleDescription(
+    /Another challan already has this name/,
   );
-  await save.click();
-  await expect(
-    page.getByText(/Another challan already has this name/).first(),
-  ).toBeVisible();
-  await expect(name).toHaveAttribute("aria-invalid", "true");
-  await expect(form.getByLabel("Terms", { exact: true })).toHaveValue(
+  await expect(pane.getByLabel("Terms", { exact: true })).toHaveValue(
     "Export terms.",
   );
   await name.fill("Export challan");
-  await save.click();
+  await save(page).click();
 
   const row = listRow(page, "Export challan");
-  await expect(row).toContainText("EXP/41/26");
-  await row
-    .getByRole("button", { name: "Export challan", exact: true })
-    .click();
-  const details = typeDetails(page);
-  await expect(details).toContainText("Export terms.");
-  await details.getByRole("button", { name: "Edit", exact: true }).click();
-  await form.getByLabel("Prefix", { exact: true }).fill("");
-  await form.getByLabel("Suffix", { exact: true }).fill("");
-  await form.getByLabel("Next number", { exact: true }).fill("7");
-  await form
-    .getByRole("switch", { name: "Start again from 1 every 1 April" })
-    .click();
-  await form.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(details).toContainText("Yes");
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(row).toContainText("7");
+  await expect(row).toContainText("Next EXP/41/26");
+  await row.click();
+  await expect(pane.getByLabel("Terms", { exact: true })).toHaveValue(
+    "Export terms.",
+  );
+  // Nothing changed, so there is nothing to save.
+  await expect(save(page)).toHaveCount(0);
+  await pane.getByLabel("Prefix", { exact: true }).fill("");
+  await pane.getByLabel("Suffix", { exact: true }).fill("");
+  await pane.getByLabel("Next number", { exact: true }).fill("7");
+  await pane.getByRole("switch", { name: "Restart every 1 April" }).click();
+  await save(page).click();
+  // A change stays where it was made.
+  await expect(save(page)).toHaveCount(0);
+  await expect(
+    pane.getByRole("heading", { name: "Export challan", level: 2 }),
+  ).toBeFocused();
+  await expect(
+    page.locator(".toast-slot", { hasText: "Export challan saved" }),
+  ).toBeVisible();
+  await expect(pane.getByRole("switch")).toBeChecked();
+  await back(page).click();
+  await expect(row).toContainText("Next 7");
+  await expect(row).toBeFocused();
 
-  await row.getByRole("button", { name: /^More actions/ }).click();
-  await page.getByText("Delete", { exact: true }).click();
+  await row.click();
+  await pane.getByRole("button", { name: "Delete custom challan" }).click();
   await page
     .getByRole("alertdialog", { name: "Delete Export challan?" })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect(row).toHaveCount(0);
+  await expect(
+    pane.getByRole("button", { name: "Add custom challan" }),
+  ).toBeVisible();
 });
 
 test("a number already printed is refused with a plain reason", async ({
   page,
 }) => {
-  await page.goto("/challans?task=types,type-edit:delivery");
-  const form = typeForm(page);
-  await form.getByLabel("Next number", { exact: true }).fill("1");
-  await form.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(
-    page.getByText(/Start from a higher number or change the prefix/).first(),
-  ).toBeVisible();
-  await expect(form).toBeVisible();
+  await page.goto("/settings?section=challans&challan=delivery");
+  const next = settings(page).getByLabel("Next number", { exact: true });
+  await next.fill("1");
+  await save(page).click();
+  await expect(next).toHaveAccessibleDescription(
+    /Start from a higher number or change the prefix/,
+  );
+  await expect(next).toBeFocused();
+  await expect(save(page)).toBeVisible();
 });
 
 test("the first job work challan asks for its settings, then opens", async ({
@@ -160,6 +152,7 @@ test("the first job work challan asks for its settings, then opens", async ({
   const create = page.getByRole("button", { name: "New challan", exact: true });
   const popup = setup(page, "Job Work Delivery Challan");
   await create.click();
+  await expect(popup).toContainText("Change it later in Settings.");
   await popup.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page).toHaveURL(/\/job-work$/);
 
@@ -169,13 +162,13 @@ test("the first job work challan asks for its settings, then opens", async ({
   await page.route("**/api/challans/types/job_work", (route) => route.abort(), {
     times: 1,
   });
-  const save = popup.getByRole("button", { name: "Save and continue" });
-  await save.click();
-  await expect(save).toBeEnabled();
+  const saveOnce = popup.getByRole("button", { name: "Save and continue" });
+  await saveOnce.click();
+  await expect(saveOnce).toBeEnabled();
   await expect(popup.getByLabel("Prefix", { exact: true })).toHaveValue("D/");
-  await save.click();
+  await saveOnce.click();
   const challan = page.locator('[data-work-page="job-work-form"]');
-  await expect(challan).toContainText("New challan D/1");
+  await expect(challan).toContainText("New challan / D/1");
   await expect(popup).toHaveCount(0);
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL(/\/job-work$/);
@@ -191,7 +184,7 @@ test("the first delivery asks too, and switching asks for the other one", async 
     .getByRole("button", { name: "Save and continue" })
     .click();
   const delivery = page.locator('[data-work-page="challan-form"]');
-  await expect(delivery).toContainText("New challan 1");
+  await expect(delivery).toContainText("New challan / 1");
   const remarks = delivery.getByLabel("Remarks", { exact: true });
   await remarks.fill("Handle dry");
 
@@ -212,7 +205,7 @@ test("the first delivery asks too, and switching asks for the other one", async 
   await pick(page, "Job Work Delivery Challan");
   await popup.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.locator('[data-work-page="job-work-form"]')).toContainText(
-    "New challan 1",
+    "New challan / 1",
   );
 });
 
@@ -268,7 +261,7 @@ test("when someone else sets it up first, theirs stands and work goes on", async
   await setUpChallan(sampleApi, "delivery", { prefix: "THEIRS" });
   await popup.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.locator('[data-work-page="challan-form"]')).toContainText(
-    "New challan THEIRS-1",
+    "New challan / THEIRS-1",
   );
 });
 
@@ -279,13 +272,13 @@ test.describe("someone who may only make job work challans", () => {
     sample,
   }) => {
     forgetChallans(sample);
-    await openTypes(page);
-    await expect(typesPage(page)).toContainText("Not set up yet");
-    await expect(typesPage(page).locator("h2.section-title")).toHaveText([
-      "Delivery Challan",
+    await page.goto("/settings?section=challans");
+    await expect(settings(page)).toContainText("Not set up yet");
+    await expect(settings(page).locator("h2.settings-group-title")).toHaveText([
+      "Standard challans",
     ]);
     await expect(
-      page.getByRole("button", { name: /Add custom|^More actions/ }),
+      settings(page).getByRole("button", { name: /Add custom|Set up/ }),
     ).toHaveCount(0);
     await page.goto("/challans?task=new");
     await setup(page, "Job Work Delivery Challan")
@@ -293,7 +286,7 @@ test.describe("someone who may only make job work challans", () => {
       .click();
     await expect(
       page.locator('[data-work-page="job-work-form"]'),
-    ).toContainText("New challan 1");
+    ).toContainText("New challan / 1");
   });
 });
 
@@ -303,7 +296,7 @@ test("changing the type swaps the form and asks before losing work", async ({
   await page.goto("/challans?task=new");
   const delivery = page.locator('[data-work-page="challan-form"]');
   const jobWork = page.locator('[data-work-page="job-work-form"]');
-  await expect(delivery).toContainText("New challan DC1-");
+  await expect(delivery).toContainText("New challan / DC1-");
   await delivery.getByLabel("Remarks", { exact: true }).fill("Handle dry");
   await pick(page, "Job Work Delivery Challan");
   const ask = page.getByRole("alertdialog", {
@@ -315,7 +308,7 @@ test("changing the type swaps the form and asks before losing work", async ({
   );
   await pick(page, "Job Work Delivery Challan");
   await ask.getByRole("button", { name: "Discard" }).click();
-  await expect(jobWork).toContainText("New challan JW1-");
+  await expect(jobWork).toContainText("New challan / JW1-");
   // Clean now, so going back to Delivery asks nothing.
   await pick(page, "Delivery Challan");
   await expect(delivery).toBeVisible();

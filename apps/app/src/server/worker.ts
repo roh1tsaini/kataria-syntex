@@ -1,6 +1,9 @@
 import type { ExportedHandler } from "@cloudflare/workers-types";
 import type { Env } from "./env";
 import { app } from "./index";
+import { refuseLine } from "./print/open-line";
+
+export { PrintDesk } from "./print/print-desk";
 
 // Worker entry: every /api/* request, and every address an AI app calls, hits
 // the Hono app, so unknown API paths
@@ -17,6 +20,9 @@ type FetchResult = ReturnType<FetchHandler>;
 
 /** What an AI app calls directly (routes/mcp.ts). */
 const AI_PATHS = /^\/(?:mcp$|oauth\/|\.well-known\/oauth-)/;
+
+/** A PC's live line (routes/print.ts). */
+const PRINT_LINE_PATH = "/api/print/line";
 
 /**
  * The path prefix decides where a request goes, and this runs before every
@@ -55,11 +61,16 @@ export default {
       pathname.startsWith("/api/") ||
       AI_PATHS.test(pathname)
     ) {
-      return app.fetch(request as unknown as Request, env, {
+      const answer = app.fetch(request as unknown as Request, env, {
         waitUntil: (promise) => ctx.waitUntil(promise),
         passThroughOnException: () => ctx.passThroughOnException(),
         props: {},
-      }) as unknown as FetchResult;
+      });
+      return (pathname === PRINT_LINE_PATH && request.headers.has("Upgrade")
+        ? Promise.resolve(answer).then((response) =>
+            response.status === 101 ? response : refuseLine(response.status),
+          )
+        : answer) as unknown as FetchResult;
     }
     if (pathname.startsWith("/releases/")) {
       return import("./lib/releases").then(

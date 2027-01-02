@@ -18,15 +18,19 @@ export async function animateRowRemoval(
   if (reducedMotionList()?.matches) return;
   const { duration, easing } = getMotionTiming("exit");
   if (duration === 0) return;
+  const leaving = element.animate(
+    [
+      { opacity: 1, transform: "none" },
+      { opacity: 0, transform: "scale(0.985)" },
+    ],
+    // Hold the faded row until the state update removes it.
+    { duration, easing, fill: "forwards" },
+  );
   try {
-    await element.animate(
-      [
-        { opacity: 1, transform: "none" },
-        { opacity: 0, transform: "scale(0.985)" },
-      ],
-      // Hold the faded row until the state update removes it.
-      { duration, easing, fill: "forwards" },
-    ).finished;
+    await leaving.finished;
+    // A form may keep the element for another row, such as a blank last one.
+    // Letting go of the fade after that update means it never stays invisible.
+    requestAnimationFrame(() => requestAnimationFrame(() => leaving.cancel()));
   } catch {
     // A cancelled animation means the row already left; nothing to wait for.
   }

@@ -8,13 +8,11 @@ import {
   type ReactNode,
   type SVGProps,
 } from "react";
-import { createPortal } from "react-dom";
 import { type LucideIcon } from "lucide-react";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
 import { warmLater } from "@/lib/warm-code";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { usePhoneFab } from "@/ui/hooks/use-phone-fab";
 import { DotsButton } from "@/ui/components/dots-button";
 import { LazyLoadBoundary } from "./ui/lazy-boundary";
 import { useTooltip } from "./ui/tooltip";
@@ -47,9 +45,7 @@ export type MoreMenuItem = {
 
 /**
  * Rare record actions behind one "More" button: an anchored menu on wide
- * layouts and a floating choice island on phone. On a phone page with a
- * floating primary action, the circle joins that action beside the capsule
- * instead of sitting alone in the page header. Renders nothing when there is
+ * layouts and a floating choice island on phone. Renders nothing when there is
  * nothing to offer.
  */
 export function MoreMenu({
@@ -83,8 +79,6 @@ export function MoreMenu({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const triggerId = useId();
   const tooltip = useTooltip(label);
-  const { anchorRef, host, portaled, floating, waiting } =
-    usePhoneFab(triggerRef);
 
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -133,14 +127,6 @@ export function MoreMenu({
       ref={triggerRef}
       id={triggerId}
       variant={quiet ? "ghost" : "outline"}
-      className={
-        floating
-          ? "more-menu-fab"
-          : waiting
-            ? "more-menu-trigger-pending"
-            : undefined
-      }
-      hidden={waiting || undefined}
       aria-label={label}
       aria-haspopup="menu"
       aria-expanded={open}
@@ -183,19 +169,8 @@ export function MoreMenu({
     </LazyLoadBoundary>
   ) : null;
 
-  if (floating && host) {
-    return (
-      <>
-        <span ref={anchorRef} hidden />
-        {createPortal(trigger, host)}
-        {overlay}
-      </>
-    );
-  }
-
   return (
     <>
-      {portaled && <span ref={anchorRef} hidden />}
       {trigger}
       {overlay}
     </>

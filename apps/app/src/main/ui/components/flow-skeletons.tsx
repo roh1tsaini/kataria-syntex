@@ -1,5 +1,6 @@
+import { useRef } from "react";
 import { Link } from "react-router-dom";
-import { Check, Plus, Search, Send, Trash, Truck } from "lucide-react";
+import { Plus, Search, Trash } from "lucide-react";
 import { TextBar } from "@/ui/components/motion";
 import {
   EmptyLoading,
@@ -20,6 +21,7 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { useFormFactor, useMediaQuery } from "@/ui/hooks/use-form-factor";
+import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
 import { loadedRowHeights, loadingRows } from "@/ui/lib/loaded-shape";
 import { SectionChips } from "@/ui/components/register-sections";
 import "@/ui/components/job-lots/job-lots.css";
@@ -43,23 +45,11 @@ const BOARD_THREE_COL_QUERY = "(min-width: 1100px)";
 /** True when Home shows all three columns side by side (>= 1100px). */
 export const useBoardThreeColumns = () => useMediaQuery(BOARD_THREE_COL_QUERY);
 
-/** Home's columns in order, with the one button each card offers. */
-const HOME_LANES: readonly {
-  id: HomeLaneId;
-  title: string;
-  action: { label: string; icon: typeof Send };
-}[] = [
-  { id: "to_send", title: "Not sent", action: { label: "Send", icon: Send } },
-  {
-    id: "at_worker",
-    title: "With job worker",
-    action: { label: "Mark returned", icon: Check },
-  },
-  {
-    id: "ready",
-    title: "Ready to deliver",
-    action: { label: "Deliver", icon: Truck },
-  },
+/** Home's columns in order. */
+const HOME_LANES: readonly { id: HomeLaneId; title: string }[] = [
+  { id: "to_send", title: "Not sent" },
+  { id: "at_worker", title: "With job worker" },
+  { id: "ready", title: "Ready to deliver" },
 ];
 
 /** The name each Home column keeps its last row count under. */
@@ -83,14 +73,10 @@ export function HomeLaneChipsSkeleton({
 /** One Home column's cards while they load. */
 export function HomeLaneLoading({
   id,
-  canAct,
   selectable = false,
-  hasMenu = true,
 }: {
   id: HomeLaneId;
-  canAct: boolean;
   selectable?: boolean;
-  hasMenu?: boolean;
 }) {
   const phone = useFormFactor();
   const rows = loadingRows(homeLaneKey(id), 3, 5);
@@ -104,7 +90,6 @@ export function HomeLaneLoading({
       </p>
     );
   }
-  const Icon = lane?.action.icon;
   return (
     <div className="home-lane-list" role="status" aria-label={label}>
       {indexes(rows).map((row) => (
@@ -133,21 +118,15 @@ export function HomeLaneLoading({
                   </span>
                 </div>
               </div>
+              <div className="board-card-actions">
+                <LoadingMoreButton />
+              </div>
             </div>
             <div className="board-card-foot">
               <div className="board-card-qty">
                 <span className="board-card-qty-primary">
                   <TextBar className="w-20" />
                 </span>
-              </div>
-              <div className="board-card-actions">
-                {canAct && Icon && (
-                  <Button type="button" variant="outline" size="sm" disabled>
-                    <Icon aria-hidden />
-                    {lane.action.label}
-                  </Button>
-                )}
-                {hasMenu && <LoadingMoreButton />}
               </div>
             </div>
           </div>
@@ -246,13 +225,11 @@ export function HomeStartCard({
  * waits as its one empty card, not as three columns that then disappear.
  */
 export function HomeLanesSkeleton({
-  canAct,
   selectable = false,
   activeLane = "to_send",
   threeColumns = true,
   start,
 }: {
-  canAct: Record<HomeLaneId, boolean>;
   selectable?: boolean;
   activeLane?: HomeLaneId;
   threeColumns?: boolean;
@@ -285,11 +262,7 @@ export function HomeLanesSkeleton({
               </div>
             </div>
             <div className={threeColumns ? "home-lane-scroll" : undefined}>
-              <HomeLaneLoading
-                id={id}
-                canAct={canAct[id]}
-                selectable={selectable}
-              />
+              <HomeLaneLoading id={id} selectable={selectable} />
             </div>
           </section>
         ))}
@@ -408,8 +381,10 @@ export function RejectRowsSkeleton({ canEdit }: { canEdit: boolean }) {
 
 /** The column names of the logs, over the rows where there is room for them. */
 export function HistoryHead() {
+  const ref = useRef<HTMLDivElement>(null);
+  useRegisterLayout(ref, "logs");
   return (
-    <div className="history-row history-head" aria-hidden>
+    <div ref={ref} className="history-row history-head" aria-hidden>
       {["Time", "Action", "Record", "Change", "By"].map((label) => (
         <span key={label}>{label}</span>
       ))}

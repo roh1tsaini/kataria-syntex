@@ -20,9 +20,18 @@ export type PdfFile = {
   phoneFocus?: PdfRegion;
 };
 
+/** A sheet cut into equal parts, such as six labels. */
+export type PdfParts = { across: number; down: number };
+
 /** A challan's sheet, known before the PDF is made, so its place can wait for
  *  it. The Original fills the left half, which is what a phone opens on. */
 export const CHALLAN_SHEET: Required<Pick<PdfFile, "paper" | "phoneFocus">> = {
   paper: "a5-landscape",
   phoneFocus: { left: 0, top: 0, width: 0.5, height: 1 },
+};
+
+/** Six carton labels on one sheet. A phone opens on its whole width. */
+export const LABEL_SHEET: { paper: PrintPaper; parts: PdfParts } = {
+  paper: "a4-portrait",
+  parts: { across: 2, down: 3 },
 };

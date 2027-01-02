@@ -27,17 +27,24 @@
   .toast-region {
     --toast-close-size: 24px;
   }
-  /* Just under the tab row, clear of every tab and native window button. Its
-     middle and its width come from toast-place.ts. */
+  /* One fixed place on every page: the top right corner under the tab row, as
+     far from the row as from the window's edge. */
   .toast-region:not([data-docked]) {
+    --toast-inset: var(--space-4);
     --toast-top: calc(
       max(var(--safe-area-inset-top), var(--tl-inset)) + var(--app-bar-h) +
-        var(--border-w)
+        var(--toast-inset)
     );
-    right: auto;
-    left: 0;
-    width: var(--toast-room, var(--toast-w));
-    translate: var(--toast-x, 0px) 0;
+    right: calc(var(--safe-area-inset-right) + var(--toast-inset));
+    left: auto;
+    width: min(var(--toast-w), calc(100vw - 2 * var(--toast-inset)));
+  }
+  /* A calculator docked at the right takes the corner with it. */
+  :root[data-calculator-right="true"] .toast-region:not([data-docked]) {
+    right: calc(
+      var(--safe-area-inset-right) + var(--calculator-dock-w) +
+        var(--toast-inset)
+    );
   }
 }
 
@@ -146,13 +153,9 @@
   }
 }
 
-/* The first notice comes down a short way on a PC and slides in from the right
-   on a phone. One that joins others settles in from just above while they move
+/* The first notice slides in from the right. One that joins others settles in from just above while they move
    back behind it. */
 @media (prefers-reduced-motion: no-preference) {
-  .toast-region[data-placed]:not([data-docked]) {
-    transition: translate var(--duration-navigation) var(--ease-surface);
-  }
   .toast-slot {
     --toast-away: translateX(calc(100% + var(--gutter)));
     transition:
@@ -161,11 +164,6 @@
       translate var(--duration-drawer) var(--ease-surface),
       scale var(--duration-drawer) var(--ease-surface),
       clip-path var(--duration-drawer) var(--ease-surface);
-  }
-  @media (width >= 768px) {
-    .toast-slot {
-      --toast-away: translateY(calc(-1 * var(--space-3)));
-    }
   }
   .toast-region[data-docked] .toast-slot {
     /* Never across the toolbar's own buttons. */

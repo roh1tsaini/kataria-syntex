@@ -7,10 +7,9 @@
  */
 import { memo, useEffect, useRef, type PointerEvent, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { Factory, Check, Send, Truck } from "lucide-react";
+import { Factory } from "lucide-react";
 import { fmtInt } from "@kataria-syntex/shared/format";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
-import { newChallanHref } from "@/ui/lib/challan-handoff";
 import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import {
   boardColumnQty,
@@ -34,7 +33,6 @@ import {
 } from "./register-card";
 import { RegisterNoMatches, useRegisterWindow } from "./register-controls";
 import { RegisterServerEnd } from "./register-server-end";
-import { Button, buttonClass } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { RegisterError } from "@/ui/components/register-controls";
 import { openRowMenu } from "@/ui/components/register-card";
@@ -51,8 +49,6 @@ export type HomeLaneData = {
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  /** Whether the column's one action (send, return or deliver) is allowed. */
-  canAct: boolean;
   emptyText: string;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
@@ -65,9 +61,7 @@ type BoardProps = {
   selectable: boolean;
   selectionActive: boolean;
   phone: boolean;
-  returningRowId: string | null;
   actionsFor: (row: OrderRowItem) => readonly RegisterAction[];
-  onMarkReturned: (row: OrderRowItem) => void;
   onToggleSelect: (
     laneId: HomeLaneId,
     row: OrderRowItem,
@@ -85,7 +79,6 @@ type BoardCardProps = BoardProps & {
   laneId: HomeLaneId;
   row: OrderRowItem;
   index: number;
-  canAct: boolean;
   selected: boolean;
 };
 
@@ -93,14 +86,11 @@ const BoardCard = memo(function BoardCard({
   laneId,
   row,
   index,
-  canAct,
   selectable,
   selected,
   selectionActive,
   phone,
-  returningRowId,
   actionsFor,
-  onMarkReturned,
   onToggleSelect,
   onLongPressSelect,
 }: BoardCardProps) {
@@ -146,7 +136,6 @@ const BoardCard = memo(function BoardCard({
   const meta = orderRowMetaFacts(row);
   const qty = boardColumnQty(laneId, row.progress);
   const detailTo = `/orders?task=detail:${encodeURIComponent(row.id)}`;
-  const isReturning = returningRowId === row.id;
   const rowLabel = `${headline}, ${meta.orderAndParty}`;
   const showCheckbox = selectable && (!phone || selectionActive || selected);
 
@@ -225,6 +214,12 @@ const BoardCard = memo(function BoardCard({
             )}
           </div>
         </div>
+        <div
+          className="board-card-actions"
+          data-dimmed={selectionActive ? "true" : undefined}
+        >
+          <RegisterActions record={rowLabel} actions={actionsFor(row)} />
+        </div>
       </div>
 
       <div className="board-card-foot">
@@ -239,46 +234,6 @@ const BoardCard = memo(function BoardCard({
           {qty.secondary && (
             <span className="board-card-qty-secondary">{qty.secondary}</span>
           )}
-        </div>
-
-        <div
-          className="board-card-actions"
-          data-dimmed={selectionActive ? "true" : undefined}
-        >
-          {!canAct ? null : laneId === "to_send" ? (
-            <Link
-              to={newChallanHref("job_work", { rowIds: [row.id] })}
-              className={buttonClass({ variant: "outline", size: "sm" })}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <Send aria-hidden />
-              Send
-            </Link>
-          ) : laneId === "at_worker" ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={Boolean(returningRowId)}
-              onClick={(event) => {
-                event.stopPropagation();
-                onMarkReturned(row);
-              }}
-            >
-              <Check aria-hidden />
-              {isReturning ? "Saving…" : "Mark returned"}
-            </Button>
-          ) : (
-            <Link
-              to={newChallanHref("delivery", { rowIds: [row.id] })}
-              className={buttonClass({ variant: "outline", size: "sm" })}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <Truck aria-hidden />
-              Deliver
-            </Link>
-          )}
-          <RegisterActions record={rowLabel} actions={actionsFor(row)} />
         </div>
       </div>
     </article>
@@ -316,13 +271,7 @@ function HomeColumn({
   if (lane.error)
     return <RegisterError message={lane.error} onRetry={lane.onRetry} />;
   if (lane.loading)
-    return (
-      <HomeLaneLoading
-        id={lane.id}
-        canAct={lane.canAct}
-        selectable={board.selectable}
-      />
-    );
+    return <HomeLaneLoading id={lane.id} selectable={board.selectable} />;
   if (rows.length === 0)
     return <p className="home-lane-empty">{lane.emptyText}</p>;
   return (
@@ -351,7 +300,6 @@ function HomeColumn({
                 laneId={lane.id}
                 row={row}
                 index={index}
-                canAct={lane.canAct}
                 selected={selectedIds.has(row.id)}
               />
             </li>
@@ -385,9 +333,7 @@ export function ProcessOverview({
   selectedRows,
   selectionActive,
   start,
-  returningRowId,
   actionsFor,
-  onMarkReturnedRow,
   onMarkReturnedRows,
   onSendRows,
   onDeliverRows,
@@ -408,9 +354,7 @@ export function ProcessOverview({
   selectedRows: readonly OrderRowItem[];
   selectionActive: boolean;
   start: HomeStart;
-  returningRowId: string | null;
   actionsFor: (row: OrderRowItem) => readonly RegisterAction[];
-  onMarkReturnedRow: (row: OrderRowItem) => void;
   onMarkReturnedRows: (rows: readonly OrderRowItem[]) => void;
   onSendRows: (rows: readonly OrderRowItem[]) => void;
   onDeliverRows: (rows: readonly OrderRowItem[]) => void;
@@ -428,16 +372,12 @@ export function ProcessOverview({
   onClearSelection: () => void;
 }) {
   // Cards on screen render again only when something they show has changed.
-  const markReturned = useRef(onMarkReturnedRow);
-  markReturned.current = onMarkReturnedRow;
   const board = useMemo<BoardProps>(
     () => ({
       selectable,
       selectionActive,
       phone,
-      returningRowId,
       actionsFor,
-      onMarkReturned: (row) => markReturned.current(row),
       onToggleSelect,
       onLongPressSelect,
     }),
@@ -446,7 +386,6 @@ export function ProcessOverview({
       onLongPressSelect,
       onToggleSelect,
       phone,
-      returningRowId,
       selectable,
       selectionActive,
     ],
@@ -458,11 +397,8 @@ export function ProcessOverview({
 
   // Initial load without filters shows all three columns appearing together.
   if (anyLoading && !anyError && !hasFilterCriteria) {
-    const canAct = { to_send: false, at_worker: false, ready: false };
-    for (const lane of lanes) canAct[lane.id] = lane.canAct;
     return (
       <HomeLanesSkeleton
-        canAct={canAct}
         selectable={selectable}
         activeLane={activeLane}
         threeColumns={threeColumns}

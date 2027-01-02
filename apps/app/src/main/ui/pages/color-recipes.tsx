@@ -489,6 +489,7 @@ export function ColorRecipesPage() {
           <section className="register-section">
             <RegisterToolbar
               title="Color recipes"
+              criteriaKey={`${viewKey}|${view}`}
               loading={loading && !failed}
               error={failed}
               count={failed || loading ? undefined : filtered.length}

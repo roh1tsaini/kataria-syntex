@@ -113,6 +113,8 @@ export function requiredAccess(method: string, path: string): Rule | null {
       return area(method, "color_recipes");
     case "challans":
       return challans(method, parts);
+    case "print":
+      return view("challans", "job_work");
     case "masters":
       return masters(method, parts);
     case "parties":

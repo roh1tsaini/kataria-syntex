@@ -17,14 +17,6 @@
   }
 }
 
-.jw-row-actions-group {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-
 .jw-bad-ink {
   color: var(--destructive);
 }

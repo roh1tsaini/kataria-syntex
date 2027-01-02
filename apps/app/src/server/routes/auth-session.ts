@@ -8,6 +8,7 @@ import { requireAuth } from "../auth/session";
 import { toIso } from "../lib/datetime";
 import { clearSessionCookie, type AuthEnv } from "./auth-shared";
 import { apiError } from "../lib/api-error";
+import { dropPrintLines } from "../print/client";
 import { revokeOwnDevice } from "../auth/users";
 
 export const authSessionRoute = new Hono<AuthEnv>();
@@ -26,6 +27,7 @@ authSessionRoute.post("/logout", requireAuth, async (c) => {
     .update(sessions)
     .set({ revokedAt: toIso(new Date()) })
     .where(and(eq(sessions.id, auth.sessionId), isNull(sessions.revokedAt)));
+  await dropPrintLines(c.env, { sessionId: auth.sessionId });
   clearSessionCookie(c);
   return c.json({ ok: true });
 });
@@ -58,6 +60,7 @@ authSessionRoute.delete("/devices/:id", requireAuth, async (c) => {
   if (!parsed.success) return apiError(c, "invalid_request", 400);
   const deviceId = parsed.data;
   const result = await revokeOwnDevice(getDb(c.env), auth, deviceId);
+  await dropPrintLines(c.env, { deviceId });
   if (result.revokedCurrent) clearSessionCookie(c);
   return c.json(result);
 });

@@ -312,6 +312,22 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
 
   ["POST /api/diagnostics", "/api/diagnostics", "signed_in"],
   ["GET /api/diagnostics", "/api/diagnostics", "manager"],
+  [
+    "GET /api/print/stations",
+    "/api/print/stations",
+    view("challans", "job_work"),
+  ],
+  ["POST /api/print/jobs", "/api/print/jobs", view("challans", "job_work")],
+  [
+    "GET /api/print/jobs/:id",
+    `/api/print/jobs/${id}`,
+    view("challans", "job_work"),
+  ],
+  [
+    "DELETE /api/print/jobs/:id",
+    `/api/print/jobs/${id}`,
+    view("challans", "job_work"),
+  ],
   ["GET /api/ai", "/api/ai", "manager"],
   ["PUT /api/ai", "/api/ai", "manager"],
   ["POST /api/ai/connections", "/api/ai/connections", "manager"],
@@ -339,10 +355,10 @@ const ENDPOINTS: [route: string, path: string, rule: Rule][] = [
   ],
 ];
 
-/** Sign-in, a person's own devices, the bot's webhook and AI apps gate
- *  themselves. */
+/** Sign-in, a person's own devices, the bot's webhook, AI apps and a PC's print
+ *  line (print-line.test.ts) gate themselves. */
 const NOT_BUSINESS =
-  /^\S+ (?:\/api\/(auth|telegram|health|ai\/connect)(\/|$)|\/(mcp$|oauth\/|\.well-known\/))/;
+  /^\S+ (?:\/api\/(auth|telegram|health|ai\/connect|print\/line)(\/|$)|\/(mcp$|oauth\/|\.well-known\/))/;
 
 function mayPass(access: StaffAccess, rule: Rule): boolean {
   if (rule === "signed_in") return true;

@@ -12,6 +12,7 @@ import {
   type SaveDialogOptions,
   type Session,
   type WebContents,
+  type WebContentsPrintOptions,
 } from "electron";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
@@ -90,12 +91,13 @@ async function pdfIsReady(contents: WebContents, target: string) {
   throw new Error("Could not prepare the PDF. Try again.");
 }
 
-/** Opens the system print dialog for the PDF and settles when it closes. */
-export async function printPdf({
-  title,
-  paper,
-  bytes,
-}: PdfRequest): Promise<void> {
+/** Opens the PDF in a hidden window, sends it to `options`, and settles with
+ *  Chromium's answer. The window's title is the PDF's own: it names the job in
+ *  the printer's queue. */
+async function printFrom(
+  { title, bytes }: Pick<PdfRequest, "title" | "bytes">,
+  options: WebContentsPrintOptions,
+): Promise<{ success: boolean; reason: string }> {
   const path = `/${randomUUID()}.pdf`;
   const target = PRINT_ORIGIN + path;
   waiting.set(path, bytes);
@@ -123,27 +125,22 @@ export async function printPdf({
   try {
     await contents.loadURL(target);
     await pdfIsReady(contents, target);
-    await new Promise<void>((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       const timer = setTimeout(
         () => reject(new Error("The printer did not respond. Try again.")),
         PRINT_TIMEOUT_MS,
       );
       contents.print(
         {
-          silent: false,
           printBackground: true,
-          pageSize: paper.startsWith("a4") ? "A4" : "A5",
-          landscape: paper.endsWith("landscape"),
-          // The PDF carries its own margins.
+          // The PDF carries its own margins. Without any, Chromium also prints
+          // it at its real size; with its default ones a silent print shrinks.
           margins: { marginType: "none" },
+          ...options,
         },
         (success, reason) => {
           clearTimeout(timer);
-          if (success || reason.toLowerCase().includes("cancel")) resolve();
-          else
-            reject(
-              new Error("Could not print. Check the printer and try again."),
-            );
+          resolve({ success, reason });
         },
       );
     });
@@ -151,6 +148,40 @@ export async function printPdf({
     waiting.delete(path);
     if (!printWindow.isDestroyed()) printWindow.destroy();
   }
+}
+
+/** Opens the system print dialog for the PDF and settles when it closes. */
+export async function printPdf({
+  title,
+  paper,
+  bytes,
+}: PdfRequest): Promise<void> {
+  const { success, reason } = await printFrom(
+    { title, bytes },
+    {
+      silent: false,
+      pageSize: paper.startsWith("a4") ? "A4" : "A5",
+      landscape: paper.endsWith("landscape"),
+    },
+  );
+  if (!success && !reason.toLowerCase().includes("cancel"))
+    throw new Error("Could not print. Check the printer and try again.");
+}
+
+/**
+ * Prints without a dialog, for a job sent from another device. What is not set
+ * here, such as the tray or the quality, stays as the printer entry has it.
+ * Settles once the printer's queue has taken it.
+ */
+export async function printPdfSilently(
+  file: Pick<PdfRequest, "title" | "bytes">,
+  options: WebContentsPrintOptions & { deviceName: string },
+): Promise<void> {
+  const { success, reason } = await printFrom(file, {
+    ...options,
+    silent: true,
+  });
+  if (!success) throw new Error(reason || "print_failed");
 }
 
 /** The folder chosen last, so a day's challans land together. */

@@ -3,7 +3,10 @@
 import { toastError } from "@kataria-syntex/app-core/toast";
 
 import { hasVisibleWorkPage, isLiveElement } from "@/ui/lib/overlay-registry";
-import { anyTabHasUnsavedWork } from "@/ui/lib/tab-work-state";
+import {
+  anyTabHasUnsavedWork,
+  tabHasUnsavedWork,
+} from "@/ui/lib/tab-work-state";
 
 let depth = 0;
 const listeners = new Set<() => void>();
@@ -258,7 +261,7 @@ export const PENDING_SAVE_BLOCK_COPY =
 /** Toast copy shown when navigation is refused under an open work page. */
 export const OPEN_WORK_PAGE_BLOCK_COPY = "Close the open page first.";
 
-/** Toast copy shown when leaving would drop another tab's unsaved work. */
+/** Toast copy shown when changing the firm would drop another tab's work. */
 const UNSAVED_TAB_BLOCK_COPY =
   "Another tab has unsaved changes. Save or discard them first.";
 
@@ -267,13 +270,26 @@ const UNSAVED_TAB_BLOCK_COPY =
  * visible and the navigation would close it over an unfinished draft.
  * Returns true when the caller must stop (and the user was told why).
  * Dialog confirmations are handled silently by the callers' own checks.
+ *
+ * `tabId` is for a move that changes only the tab in front, such as a sidebar
+ * link. Only unsaved work in that tab stops it: a page with nothing to lose
+ * closes, and every other tab keeps its page and its draft. Changing the firm
+ * resets every tab and never passes it.
  */
-export function blockWorkNavigation(options?: { allowTabbedTask?: boolean }) {
+export function blockWorkNavigation(options?: {
+  allowTabbedTask?: boolean;
+  tabId?: string | null;
+}) {
   if (hasPendingSave()) {
     toastError(PENDING_SAVE_BLOCK_COPY);
     return true;
   }
   if (options?.allowTabbedTask) return false;
+  if (options?.tabId) {
+    if (!tabHasUnsavedWork(options.tabId)) return false;
+    toastError(OPEN_WORK_PAGE_BLOCK_COPY);
+    return true;
+  }
   if (hasVisibleWorkPage()) {
     toastError(OPEN_WORK_PAGE_BLOCK_COPY);
     return true;

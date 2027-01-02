@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 import { expect, phoneLayout, test } from "./fixtures/app";
 
 /**
- * A slash in a heading only separates a place from what is open in it, so there
- * is never more than one, and a record's name leads its details instead
+ * A slash in a heading separates a place from what is open in it, and the title
+ * of something new from its next number. A record's name leads its details instead
  * (design.md, Words and headings).
  */
 type Screen = {
@@ -79,12 +79,6 @@ async function screens(
       tab: order.orderNo,
     },
     {
-      path: "/orders?task=settings",
-      place: "Orders",
-      title: "Settings",
-      tab: "Order settings",
-    },
-    {
       path: `/challans?task=view:${delivery.id}`,
       place: "Challans",
       title: delivery.challanNo,
@@ -115,30 +109,6 @@ async function screens(
       place: "Challans",
       title: `Edit ${jobWork.challanNo}`,
       tab: jobWork.challanNo,
-    },
-    {
-      path: "/challans?task=types",
-      place: "Challans",
-      title: "Settings",
-      tab: "Challan settings",
-    },
-    {
-      path: "/challans?task=types,type-new",
-      place: "Challans",
-      title: "Add custom challan",
-    },
-    {
-      path: "/challans?task=types,type:delivery",
-      place: "Challans",
-      title: "Settings",
-      name: "Delivery Challan",
-      tab: "Delivery Challan",
-    },
-    {
-      path: "/challans?task=types,type-edit:delivery",
-      place: "Challans",
-      title: "Edit Delivery Challan",
-      tab: "Delivery Challan",
     },
     {
       path: `/job-work?task=view:${jobWork.id}`,
@@ -330,16 +300,21 @@ for (const [area, paths] of AREAS)
     }
   });
 
-test("a new order and a new challan have their next number after a space, not a slash", async ({
+test("a new order and a new challan have their next number after a slash", async ({
   page,
 }) => {
   for (const [path, place, title, tab] of [
-    ["/orders?task=new", "Orders", /^New order ORD-\d+$/, "New order"],
-    ["/challans?task=new", "Challans", /^New challan DC1-\d+$/, "New challan"],
+    ["/orders?task=new", "Orders", /^New order \/ ORD-\d+$/, "New order"],
+    [
+      "/challans?task=new",
+      "Challans",
+      /^New challan \/ DC1-\d+$/,
+      "New challan",
+    ],
     [
       "/challans?task=new&type=job_work",
       "Challans",
-      /^New challan JW1-\d+$/,
+      /^New challan \/ JW1-\d+$/,
       "New challan",
     ],
   ] as const) {
@@ -349,7 +324,7 @@ test("a new order and a new challan have their next number after a space, not a 
       .toMatch(title);
     const read = await heading(page);
     expect(read.place).toBe(place);
-    expect(read.all.split("/").length - 1).toBe(phoneLayout(page) ? 0 : 1);
+    expect(read.all.split("/").length - 1).toBe(phoneLayout(page) ? 1 : 2);
     if (!phoneLayout(page)) await expect(workTab(page)).toHaveText(tab);
   }
 });

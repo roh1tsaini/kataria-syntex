@@ -207,7 +207,7 @@ type TransitionLocation = {
  * Parses a shell href into the layers a page transition cares about: the
  * route, the open task/entry/section layer and its depth. `?task=` holds a
  * comma-separated stack of task ids, `?entry=` is one layer, and Settings
- * adds `?section=` as its own layer; on other routes `?section=` is an
+ * adds `?section=` and the challan open in it as its own layers; on other routes `?section=` is an
  * ordinary query parameter.
  */
 export function parseTransitionLocation(href: string): TransitionLocation {
@@ -215,13 +215,15 @@ export function parseTransitionLocation(href: string): TransitionLocation {
   const param = (name: string) => url.searchParams.get(name)?.trim() ?? "";
   const pathname = url.pathname.replace(/\/+$/, "") || "/";
   const layer = param("task") || param("entry");
-  const section = pathname === "/settings" ? param("section") : "";
+  const settings =
+    pathname === "/settings"
+      ? [param("section"), param("challan")].filter(Boolean)
+      : [];
   const layers = param("task").split(",").filter(Boolean).length;
   return {
     pathname,
-    layerKey: `${pathname}|s=${section}|t=${layer}`,
-    depth:
-      (param("task") ? layers : param("entry") ? 1 : 0) + (section ? 1 : 0),
+    layerKey: `${pathname}|s=${settings.join()}|t=${layer}`,
+    depth: (param("task") ? layers : param("entry") ? 1 : 0) + settings.length,
   };
 }
 

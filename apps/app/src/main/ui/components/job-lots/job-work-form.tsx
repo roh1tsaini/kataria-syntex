@@ -33,7 +33,6 @@ import {
   loadOrderRowsByIds,
   nextJobWorkNumbersQuery,
 } from "@/lib/job-work-flow-queries";
-import { printJobWorkRecord } from "@/lib/operation-print";
 import {
   rememberChallanType,
   useChallanTypeChoices,
@@ -65,6 +64,7 @@ import {
   groupNumbers,
   useBoxGroups,
 } from "@/ui/hooks/use-box-groups";
+import { printSaved } from "@/ui/hooks/use-print-choice";
 import { useChallanNumber } from "@/ui/hooks/use-challan-number";
 import { useCleanLeave } from "@/ui/hooks/use-clean-leave";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
@@ -421,7 +421,9 @@ export function JobWorkForm({
         if (print && onPrintSaved) onPrintSaved(savedId);
         else if (print)
           void readJobWorkRecord(companyId, savedId)
-            .then((detail) => printJobWorkRecord(detail.record))
+            .then((detail) =>
+              printSaved({ kind: "job_work", ...detail.record }),
+            )
             .catch((error: unknown) => {
               toast.error("Saved, but not printed", {
                 description: friendlyError(error),

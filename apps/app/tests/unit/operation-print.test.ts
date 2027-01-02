@@ -1,15 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { HostPdf } from "@kataria-syntex/app-core/adapter";
 import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { challanRecordSchema } from "@kataria-syntex/shared";
 import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import type { ChallanRecord, MasterRecord } from "@kataria-syntex/shared";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { masterListQuery } from "../../src/main/lib/masters-api";
-import {
-  printJobWorkRecord,
-  recordPdf,
-} from "../../src/main/lib/operation-print";
+import { recordPdf } from "../../src/main/lib/operation-print";
 import { appQueryClient, registerAccountKey } from "../../src/main/lib/query";
 import { testAdapter } from "./adapter";
 import { copyText, readPdf } from "./pdf-text";
@@ -275,15 +271,9 @@ describe("challan files", () => {
     createdAt: "2026-01-01T00:00:00.000Z",
   };
   const account = registerAccountKey(user) ?? "";
-  let printed: HostPdf[] = [];
 
   beforeEach(() => {
-    printed = [];
-    testAdapter({
-      printPdf: async (file) => {
-        printed.push(file);
-      },
-    });
+    testAdapter();
     useAuth.setState({ status: "authed", user });
     const seed = (
       kind: "company" | "party" | "color",
@@ -347,8 +337,8 @@ describe("challan files", () => {
 
   test("a Job Work record without a challan has nothing to print", async () => {
     const record = { makeChallan: false, challanNo: null };
-    const refused = printJobWorkRecord(record as unknown as JobWorkRecord);
-    await expect(refused).rejects.toThrow("no_challan");
-    expect(printed).toHaveLength(0);
+    await expect(
+      recordPdf({ kind: "job_work", ...(record as unknown as JobWorkRecord) }),
+    ).rejects.toThrow("no_challan");
   });
 });

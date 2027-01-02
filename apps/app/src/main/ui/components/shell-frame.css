@@ -288,10 +288,14 @@
 }
 
 /* The number after a title (`Edit DC1-2`). One that is only next in line
-   (`New challan DC1-3`) is quieter than what the page is. */
+   (`New challan / DC1-3`) is quieter than what the page is. */
 .heading-number {
   font-variant-numeric: tabular-nums;
   white-space: pre;
+}
+/* The same room on either side as the slash after the place. */
+.heading-slash {
+  padding-inline: 0.07em;
 }
 .heading-number[data-quiet] {
   color: var(--muted-foreground);

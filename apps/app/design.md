@@ -45,6 +45,7 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 - Nothing plays an entrance because it mounted. A page, a card, a notice and a chip are simply there.
 - On a PC the three dots are never in a circle. A row shows plain dots, and a square highlight on hover.
 - Columns stand still: the loading table and the real one share one set of widths.
+- Only the list moves. On a PC the control row and the table's heading row stay in place at full size, with a little room above and below the controls, and what is above them scrolls away. On a phone the heading, chips and count row never move ([What stays in place](#what-stays-in-place)).
 - A popup and the dimming behind it appear in the same frame. Popups never flash, resize or scale open.
 - What lies behind a popup stays in view, dimmed. Opening a popup never blanks the screen under it, WhatsApp included.
 
@@ -57,11 +58,12 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 
 **Windows on a PC** ([Windows and pages](#windows-and-pages))
 
+- Every setting lives in Settings. None stands behind a gear on a page.
 - Short work opens as a popup window over the page it came from, never as a separate page: settings, a record, a small form. Only wide entry work with a table and a saved challan, which opens as its paper, take the whole page. A phone is different and uses the whole screen.
 
 **Words and headings** ([Density and type](#22-density-and-type))
 
-- A slash in a heading only separates places, never more than one, and only to show where the person is. A record's name, a party, a number or the word Edit never follows a slash of its own: the name leads the details instead. Labels and columns name one thing and join no words with a slash. Slashes that are data stay: `150/48`, a date being typed, the `/` key.
+- A slash in a heading separates places, to show where the person is, and the title of something new from the number it will get: `Challans / New challan / DC1-3`. It is never left out there. A record's name, a party or the word Edit never follows a slash of its own: the name leads the details instead. Labels and columns name one thing and join no words with a slash. Slashes that are data stay: `150/48`, a date being typed, the `/` key.
 - Say a thing once. A heading, the line under it, the rows and the button never repeat each other's words.
 - One clean heading, then one short line only when it adds a rule or a consequence.
 - Headings of one rank look the same on every screen. Groups are split with a heading, a divider or separate rows, never run together in a paragraph.
@@ -95,11 +97,12 @@ Rohit raised each of these as a problem. Check every one before a screen change 
 **Layout and controls** ([Settings](#settings), [Sign-in](#sign-in))
 
 - On every entry form, what is filled once for the whole record stands together at the top, then one line (`.form-head`), then the items. The two are never mixed.
-- On a PC notifications stand at the top middle, in the empty part of the heading row, and never lie over a tab, **Back**, Save, a main button or the fields of a form. Where there is no free room they cover the title, which is only read, and nothing that is pressed or filled.
+- On a PC notifications always stand in one place: the top right corner under the tabs, as far from the tabs as from the edge. They never move to free room, so nobody has to look for them. They go away by themselves, and a click passes through to what lies under them.
 - Every notification is its own card, a repeated one too. It never shows a count like ×4. Only the newest shows; the rest tuck behind it and open on hover. Its close is a small circle on the card's top right corner.
 - The phone menu has gentle corners, the same as fields and cards. Its rows are never full pills. Only Settings and Search at the bottom are fully round, like the other floating buttons.
 - The phone menu slides over the page and takes about 85 percent of the width. The page behind it never moves, shrinks or becomes a card.
 - In the phone menu the name and company stay at the top, Settings and Search stay at the bottom, and only the pages between them scroll.
+- A card or a row has its three dots and nothing beside them. An action in the menu is never repeated as a button there.
 - On and off is always the shared switch, and a value in steps is always minus, value, plus.
 - Icons come from one family at one size and stroke. Refresh, reload and try again are always the single clockwise arrow a browser uses (`RotateCw`), and undo is the counter-clockwise one.
 - A count never sits on a shade of its own background. A number on a colored chip gets a light pill with colored ink, so it is read at a glance.
@@ -141,7 +144,7 @@ One route tree and one set of components. CSS and one media query choose the lay
 | Compact dialog  | `--form-dialog-w`         | 32rem  | Short master forms           |
 | Search launcher | `--palette-w`             | 640px  | Wide search                  |
 
-**The name.** The app is `threads` in every label, title and message: lowercase, with no period. The wordmark is the logo inside the app: separate letters, each one thin strand, the `t` and the `r` ending in a curl and a gap only where the bar of the `t` crosses its stem. Only a closed sidebar shortens it to the `t`. The artwork is saved as [threads-full.svg](resources/logo/threads-full.svg) and [threads-short.svg](resources/logo/threads-short.svg). The app draws the same outlines in [brand.tsx](src/main/ui/components/brand.tsx), never typed, stitched or redrawn. The wordmark is sized by height: `--brand-h` (20px) in the sidebar and the phone menu, `--brand-h-lg` (42px) on sign-in, downloads, approval and the Android permissions, both following text size. Both wear the theme's `--primary`, and the system text color under forced colors; the app icon stays blue, because it cannot follow a theme.
+**The name.** The app is `threads` in every label, title and message: lowercase, with no period. The wordmark is the logo inside the app: bold, round, separate letters. Where two strands meet, one lies in front and the other stops the same small gap away: straight on the `t`, `a` and `d`, and a curve along the arch on the `h` and `r`. The `e` and the `s` are whole, and the bar of the `e` rises to the right. Only a closed sidebar shortens it to the `t`. The artwork is saved as [threads-full.svg](resources/logo/threads-full.svg) and [threads-short.svg](resources/logo/threads-short.svg). The app draws the same outlines in [brand.tsx](src/main/ui/components/brand.tsx), never typed, stitched or redrawn. The wordmark is sized by height: `--brand-h` (20px) in the sidebar and the phone menu, `--brand-h-lg` (42px) on sign-in, downloads, approval and the Android permissions, both following text size. Both wear the theme's `--primary`, and the system text color under forced colors; the app icon stays blue, because it cannot follow a theme.
 
 **The icon.** The white `t` on a `#3346d3` tile with a stitched border, from [icon.svg](resources/icon.svg); `bun run icons` writes every size. On Android the stitches run in a ring, so no launcher shape cuts them. The favicon and the tray have none: they blur when small.
 
@@ -157,6 +160,7 @@ One route tree and one set of components. CSS and one media query choose the lay
 **Phone page**
 
 - The header sits on `--sidebar`, above a full-width `--background` sheet with `--radius-overlay` top corners and a `--border` top line (`CanvasText` under forced colors). The header is in the column, never over the content.
+- **What stands still:** the header, and everything above a list ([rules](#what-stays-in-place)). A form scrolls between the header and its bottom bar.
 - The title is centered between the two corner circles with a 10px gap: `--text-section`, weight 600, `--tracking-page`, one line, no pill.
 - **One box for every floating control:** `--control-h`, which follows text size, for Menu, Back, Calculator, Filter / Sort, More, Search, Settings and the main button. Fill `--card`, hairline `--control-border`. The glyph keeps its share of the box.
 - **Places.** Menu at 18, 12 from the corner, plus the safe area. At the bottom: Filter / Sort on the left rail, the main button on the right, More one `--space-inline` (8px) to the left of the main button. All sit at `--space-group` plus the safe area. They are the last children of the page column, in that tab order, and travel with it. A page without them reserves no room for them.
@@ -181,7 +185,7 @@ One route tree and one set of components. CSS and one media query choose the lay
 
 | Work                                                                 | PC                                   | Phone         |
 | -------------------------------------------------------------------- | ------------------------------------ | ------------- |
-| Settings and setup: Settings, Order settings, Challan settings       | Window                               | Whole screen  |
+| Settings, with every setting in it                                   | Window                               | Whole screen  |
 | A record to read: order, job work, master, recipe, user              | Window, or a full page when expanded | Whole screen  |
 | A saved challan, which opens on its paper                            | Whole page                           | Whole screen  |
 | A small form: new or edit order, user, master, color recipe          | Window                               | Whole screen  |
@@ -221,7 +225,7 @@ Touch sizes apply on phone widths and wherever the main pointer is coarse. A tou
 Wide web and Electron only; never on a phone or Android.
 
 - The bar is the top of the work side: 48px (56px coarse), 6px padding, the page's top line under it. Without tabs the bar is 56px.
-- **A tab** is 36px (44px coarse), `--radius-control`, 14px weight 500 in every state, 128 to 200px wide (160px at least on coarse) with 6px between. The active one has the `--sidebar-active` tint and an accent icon. Inactive ones hover with `--sidebar-hover` and have a 1 by 16px hairline between them. When no more fit, `+` switches off.
+- **A tab** is 36px (44px coarse), `--radius-control`, 14px weight 500 in every state, 128 to 200px wide (160px at least on coarse) with 6px between. The active one has the `--sidebar-active` tint and an accent icon. Inactive ones hover with `--sidebar-hover` and have a 1 by 16px hairline between them. When no more fit, `+` switches off. Its menu lists the pages, without **Download app**.
 - **Opening** a page in a new tab is one frame: page, tab at full width, tint, sidebar row and closed menu together. A tab never grows or fades in. Closing folds the tab away beside the page that is already there.
 - **Close** is 24px with a 14px glyph, shown on the active tab and on hover (44px and 16px on coarse). `+` is 36px (44px coarse).
 - **Drag** starts after 5px with a mouse, 300ms or 8px by touch. Neighbours shift over 150ms, and the strip scrolls within 48px of its edge.
@@ -275,7 +279,7 @@ Android reports the keyboard's height through `KeyboardInsetsPlugin.kt`, the web
 - **Text size** is one stepper from 12 to 20 px, 16 by default. Pixels divided by 16 scale type and heights together; the layout reflows and is never zoomed.
 - **Figures** use tabular numerals, so columns line up. A line that mixes a code with a date (`ORD-2`, `SY-267`) keeps proportional ones, because tabular figures pull its hyphen apart (`.data-table .table-secondary`, `.receipt-details`).
 - **Dates** read `24 Nov 2026`, with a two-digit day, through `fmtDay`; a time adds `, 6:58 pm`. Only a date being typed is `24/11/2026`. Paper keeps the pad's `24-11-2026`. Stored values stay `YYYY-MM-DD`.
-- **A heading is a place and a title.** One slash separates the two, and no heading has a second one:
+- **A heading is a place and a title.** A slash separates the two. Only something new has a second one, before its next number:
 
   | Screen                          | Heading                                                                                             |
   | ------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -283,11 +287,11 @@ Android reports the keyboard's height through `KeyboardInsetsPlugin.kt`, the web
   | A record with a number          | `Orders / ORD-2`, `Challans / DC1-2`, `Job work / JW1-4`, or `Job work / Lot 501` without a challan |
   | A record with a name            | Its list: `Masters / Companies`, `Color recipes`, `Users`                                           |
   | Add or edit                     | `Masters / Add company`, `Masters / Edit company`, `Orders / Edit ORD-2`                            |
-  | New, with the next number       | `Orders / New order ORD-5`, `Challans / New challan DC1-3`, the number quiet after a space          |
-  | Settings and a form in them     | `Settings / Appearance`, `Challans / Settings`, `Challans / Add custom challan`                     |
+  | New, with the next number       | `Orders / New order / ORD-5`, `Challans / New challan / DC1-3`, the number quiet                    |
+  | Settings, a form in it too      | `Settings / Appearance`, `Settings / Challans`                                                      |
   | A small popup or a confirmation | Its title alone                                                                                     |
 
-  The place is weight 400 and muted, the title 600, at one size. A PC keeps them on one line. On a page with buttons beside the title, the place goes first when room is short, because Back says it, then the words are cut, and a number always stays whole. A phone has the place small (`--text-xs`) over the title, without a slash. A record's name leads its details (`RecordName`, [Record views](#record-views)) and never stands in the heading. The work tab, and the heading's name for a screen reader, still say it, so two open records are told apart. A number on its way reads `…`, and a title on its way a bar ([layer-heading.ts](src/main/ui/lib/layer-heading.ts), [heading-text.tsx](src/main/ui/components/heading-text.tsx)).
+  The place is weight 400 and muted, the title 600, at one size. A PC keeps them on one line. On a page with buttons beside the title, the place goes first when room is short, because Back says it, then the words are cut, and a number always stays whole. A phone has the place small (`--text-xs`) over the title, without a slash between them. A record's name leads its details (`RecordName`, [Record views](#record-views)) and never stands in the heading. The work tab, and the heading's name for a screen reader, still say it, so two open records are told apart. A number on its way reads `…`, and a title on its way a bar ([layer-heading.ts](src/main/ui/lib/layer-heading.ts), [heading-text.tsx](src/main/ui/components/heading-text.tsx)).
 
 - **Copy:** an empty state is one title, with a sentence only when it adds something. A confirmation names the action in its title and the consequence below.
 - A hover, press or selected fill lies behind the words, never over them.
@@ -354,16 +358,18 @@ Every record opens as a view first; Edit is the next step. A challan opens as a 
 Every PDF opens in [pdf-viewer.tsx](src/main/ui/components/pdf-viewer.tsx), on a whole page ([pdf-page.tsx](src/main/ui/components/pdf-page.tsx)).
 
 - **The page on a PC** has a slim heading right under the tabs, 12px above and below its controls, one hairline across the work area and the paper straight under it. No width is capped: heading and sheet share `--paper-inset` (16px) at both sides, and the paper reaches the sides and the bottom of the work area. Only the paper scrolls.
-- **The heading row:** **Back**, the path and the number, then **Challan** and **Details**, the three dots, **Print**, **Share** and **Edit** last. **Delete** is the last row of the menu. Without room, Share goes to the menu first, then Print; nothing stands in both places and the number is never cut.
+- **The heading row:** **Back**, the path and the number, then the switch, the three dots, **Print**, **Share** and **Edit** last. **Delete** is the last row of the menu. Without room, the switch folds into one select first, then Share goes to the menu, then Print; nothing stands in both places and the number is never cut.
 - **Back,** Escape and the browser return to where the person came from: the list at its place, an order, or the page a search was opened on. A direct link goes back to Challans.
 
 - **Paper** is white in both modes (`--paper`) with a hairline, on `--muted`. It waits as a blank sheet in its exact place.
-- **Opens** at the width of the sheet on a PC and refits when the sidebar or the calculator changes the room, unless it was zoomed, and at the part the PDF names, such as one copy, on a phone.
-- **Zoom** floats at the bottom center: minus, percent, plus, **Fit page**, and a page count when there is more than one. 50 to 400 percent; the percent returns to the opening view. The paper leaves room for it under its last line.
+- **Opens** at the size someone last set for that paper on this device, one for A5 and one for A4; before that at the width of the sheet on a PC and refits when the sidebar or the calculator changes the room, unless it was zoomed, and at the part the PDF names, such as one copy, on a phone.
+- **Zoom** floats at the bottom center: minus, percent, plus, **Fit page**, and a page count when there is more than one. 50 to 400 percent; the percent goes back to the width and forgets the size. The paper leaves room for it under its last line.
 - **Gestures:** `Ctrl` or `Cmd` with the wheel, plus, minus and 0, a pinch, and a double tap or double click, which looks twice as close and back. A mouse drags paper that is larger than its room; words can still be selected. They never zoom the app or open the menu.
 - The picture scales at once and a sharp one replaces it after.
+- **Print with another PC online** opens a menu like Share: **This device** first, then each PC by name. Its rows stand still while it is open. Without one, Print is a plain button. From a list row or the three dots the same places stand in a small popup.
+- **The print form** ([print-sheet.tsx](src/main/ui/components/print-sheet.tsx)), **Print on OFFICE-PC**, is a popup of at most 27rem, a sheet on a phone: one card of rows as in Settings, in the order printer, copies, paper size, pages, two-sided, color. A row the printer cannot do is not there. A hint stands only under a paper size that is not the document's own.
 - On a phone Print and Share stand in the bottom bar. Beside Edit on a narrow one they are icons, so the buttons keep one line. Share opens a menu only when there is more than one way to send.
-- A challan opens on its paper. Its **Challan** and **Details** switch stands in the heading row on a PC and above the paper on a phone. Details start on the heading's left edge, up to `--content-max-wide`, and the heading stands still. Going back keeps the zoom.
+- A challan opens on its paper. Its switch, **Challan**, **Branded label**, **Non-branded label** and **Details**, stands in the heading row on a PC and is a row of scrolling chips above the paper on a phone ([challan-pane-switch.tsx](src/main/ui/components/challan-pane-switch.tsx)). A paper not opened yet waits as its own blank sheet, and each keeps its zoom and place while the page is open. Details start on the heading's left edge, up to `--content-max-wide`, and the heading stands still.
 
 #### Circular buttons
 
@@ -469,20 +475,20 @@ They wait while a popup or work page has the keyboard. In a text field only Sear
 A scroller softens only the edges that hide more content, in CSS alone ([scroll-fade.css](src/main/ui/styles/scroll-fade.css)): `--scroll-fade-y` 28px, `--scroll-fade-x` 24px, growing over `--scroll-fade-travel` 40px. Browsers without scroll timelines get a clean cut.
 
 - **Mask** on scrollers that draw no border, fill or sticky part of their own: menus, rails, popups (`.ui-popup-scroll`), dialog bodies, sheets, search results, calculator history, chip rows and the tab strip.
-- **Overlay strip** on main pages and Settings panes, in the surface's own color. It takes no pointer, adds no height, clears sticky headings and stays under bars and notifications. WhatsApp's canvas has none.
+- **Overlay strip** on main pages and Settings panes, in the surface's own color. It takes no pointer, adds no height, clears sticky headings and [pinned rows](#what-stays-in-place), and stays under bars and notifications. WhatsApp's canvas has none.
 - **Wide tables** have one strip at each side, beside the pinned column, so frame and head never fade.
 - Scroll padding is at least the fade. Forced colors, any raised contrast and print turn fades off; reduced motion does not.
 - **Scrollbars** are hidden on chips, tabs, menus, popups, the sidebar and search. Long pages and wide tables keep a thin one. A vertical popup never scrolls sideways.
 
 ### 3.3 Notifications
 
-- **Place.** PC: the top middle of the page beside the sidebar and a docked calculator, right under the tab row, in the empty part of the page's first row ([toast-place.ts](src/main/ui/components/toast-place.ts)). Beside a page or popup title it takes the free gap before the buttons, at the page's middle when that is free, and may be narrower there, down to 192px. Where the card does not fit that gap, or would grow down past the heading, it covers the title instead: full size, ending 12px before the first button, never over **Back**, a button or a field. Only a very narrow window leaves it less than that, and then it takes the room there is; under 192px it goes without its tile and keeps one line of detail. On Home and a list it moves aside only as far as it must. A card that reaches the search row under the chips takes a place that is free in both rows where there is one, and with no room it stands over the last chips, or in the middle over the greeting. The place is set when the first one appears and again when the page, a popup or the width changes. A later one moves it only when it does not fit. Phone: top middle, `--space-inline` below the header circles. Desktop WhatsApp: docked in its toolbar, up to 480px wide and exactly as tall as the row.
+- **Place.** PC: always the top right corner, 16px under the tab row and 16px from the edge, on every page and over every popup, and beside a calculator docked at the right. Phone: top middle, `--space-inline` below the header circles. Desktop WhatsApp: docked in its toolbar, up to 480px wide and exactly as tall as the row.
 - **The card:** a 40px tile tinted by its status, the title at `--text-section` and the detail at `--text-sm` on one left edge, at most two actions. At most `--toast-w` (384px) wide. Inside padding `--space-3`, on a phone `--space-4` with its actions below. On `--popover` with `--border`; only the icon has color.
 - **Close** is a bordered circle on the top right corner, `--space-1-5` past both edges, 24px (28px on a phone, with a 44px target).
 - The card lets a tap through to what it covers. Only its buttons, and the open list, take the pointer.
 - **Stacked.** The newest is in front. Two more show an edge behind it, each 5 percent smaller and `--toast-peek` lower (10px, 4px docked). Hover spreads them `--space-3` apart; by touch and in WhatsApp **+N more** and **Show less** do. **Clear all** stands on the open list. At most 8 are kept: the oldest plain one goes first, an error last.
 - **Time:** success, information and update 4 seconds, warning 6, error 8, loading until its work ends. Plain news counts down even while folded; an error, a warning or one with an action counts only in front. Hover, focus, an open list, a swipe and a hidden window hold the clock, and at least 2 seconds are left after.
-- **A repeat** is another card in front. Only the form-check notice and a running job change in place.
+- **A repeat** is another card in front. Only the form-check notice and a running job change in place, such as a print on another PC from **Sent to** to **Printed on**.
 - **Movement:** on a PC each comes down `--space-3` from above and leaves the same way. On a phone the first slides in from the right and later ones settle from just above. Only transforms and clipping move.
 - **Words** go through [notice-words.ts](src/main/ui/lib/notice-words.ts), which its test holds to these rules. The heading names the thing and what happened in at most 44 characters, without a full stop: **Lot 501 returned**. The detail is one sentence with a reason or next step, or nothing. A failure starts with **Could not**, an undo says **undone**, and deleting says **Moved to Recycle bin**.
 - **A form problem** is one error: the first problem, then how many are left (**2 more to fix.**). It goes as soon as an attempt finds nothing wrong.
@@ -502,6 +508,17 @@ A scroller softens only the edges that hide more content, in CSS alone ([scroll-
 - **Figures on a PC** are one card with hairlines between columns: a muted label over the value (title size, weight 600) and a quieter unit. Notes stand beside their figure, or all move to one row below. **On a phone** 18px values stand over 13px labels, one or two columns, the first of three across the top; factual notes go in a quiet footer whose room is always kept.
 - **The count line** is the only place that says how many: **2 orders**, **1 company**, in Indian digit groups (`register-nouns.ts`). Narrowed, it reads **Showing X of Y orders**, one removable tag for each filter, and **Clear all**. A search adds neither, because its own field shows the words and clears them. It scrolls sideways and never wraps, except beside a phone's date range.
 - While a list loads or is empty, its controls stay in place, switched off.
+
+#### What stays in place
+
+The page has one scroller. What stays is pinned inside it with CSS, and its height is measured only when it changes size ([use-pinned-rows.ts](src/main/ui/hooks/use-pinned-rows.ts)).
+
+- **On a PC** the control row pins under the tabs, never smaller, hidden or wrapped differently, with 12px of the page's own surface above and below it. Two lines of controls in a narrow window both stay. The room above, the chips, the figures and the count line scroll away.
+- **The heading row** pins right under that gap. The card's top hairline and both round corners stay over it, so no row shows in the gap, beside the card or through a corner. A list without a heading row, such as Color recipes, slides under the gap.
+- **On a phone** the chips, figures or note and the count row pin from the first pixel, with the room above them. Only the list moves. At 640px of height it keeps at least 60 percent of the screen. A phone on its side pins nothing but its header.
+- New criteria, another chip or another sort start at the first row, right under what is pinned.
+- Keyboard focus in a row stops clear of the pinned rows, and the top edge fade starts below them.
+- Loading frames pin the same parts.
 
 **The table (PC)**
 
@@ -540,16 +557,16 @@ A grey bar stands only for a value the app cannot know yet. Everything else is r
 - [loaded-shape.ts](src/main/ui/lib/loaded-shape.ts) remembers how many rows each list had and how tall, and the next frame draws those. An empty list waits as its empty card. It holds no records.
 - The frame is there at once. Only its bars wait (`--delay-loading-skeleton`, 180ms) and then rise over `--duration-skeleton-rise` (300ms), so a quick answer never flashes.
 - `keepRowsWhen` ([query.ts](src/main/lib/query.ts)) keeps the rows of the same list and never those of another.
-- `warmLater` ([warm-code.ts](src/main/lib/warm-code.ts)) loads the code of dialogs, sheets and menus once every page is in.
+- `warmLater` ([warm-code.ts](src/main/lib/warm-code.ts)) loads the code of dialogs, sheets and menus once every page is in. All loading ahead starts when the page on screen has its rows, goes one file at a time and waits while someone presses, types or scrolls.
 - **More rows** load near the end. There are no page numbers, sizes or totals at the foot. Loading or failing more keeps the rows, the place and the focus, with **Try again** in the list.
 - **Empty:** the create button stays in the page's controls and is not repeated. Text is at most 46 characters wide. **Clear all** appears once.
 
 ### Home
 
 - **Greeting:** plain type over the board: **Good morning**, **Good afternoon** or **Good evening**, the name in `--primary`, the weekday, date and time muted right below it, on the same left edge. No box, fill or icon.
-- **The board:** **Not sent**, **With job worker** and **Ready to deliver** with their counts ([rules](spec.md#one-job-for-each-page)). Search, **Filters** (Party, Job worker, Denier, Color) and sort, oldest first, act on all three. On a PC the columns fill the window and each scrolls under its head. On a phone the three names are the chips and the page scrolls.
+- **The board:** **Not sent**, **With job worker** and **Ready to deliver** with their counts ([rules](spec.md#one-job-for-each-page)). Search, **Filters** (Party, Job worker, Denier, Color) and sort, oldest first, act on all three. On a PC the columns fill the window and each scrolls under its head. Below 1100px the three names are the chips, and they [stay in place](#what-stays-in-place) with the control row. On a phone the greeting stays with them.
 - **A column** is a quiet grey tray in `--tray-surface` with cards 8px apart. With one column there is no tray and no heading, and **Select** ends the count line.
-- **A card** has the color and denier, party and order number, the job worker, the quantity of its own column and any rejects; no progress bar. One outline button, **Send**, **Mark returned** or **Deliver**, then the three dots.
+- **A card** has the color and denier, party and order number, the job worker, the quantity of its own column and any rejects; no progress bar. Its three dots stand in the top right corner and hold every action; no button on the card repeats one.
 - **The menu:** **Send to job work**, **Mark returned**, **Return with count**, **Make delivery challan**, **Open order**, **Edit order**, **Complete order**, **Cancel order**.
 - **Mark returned** saves at once; its notification offers **Undo** and **Add count**. **Return with count** opens `ReturnSheet` in place.
 - **Ticking** (Shift-click, **Select** or a long press) brings a solid bar with the count, the same actions and **Clear**. An action that cannot run says why, such as **Pick rows of one party only**.
@@ -560,11 +577,10 @@ A grey bar stands only for a value the app cannot know yet. Everything else is r
 ### Orders and order form
 
 - One line for each order. Chips **Open**, **Completed**, **Cancelled**. A line has the number and party, the yarn (`Navy Blue · 20/1`), the date, and the quantity with cones first. The menu has Edit, Complete, Cancel and Reopen.
-- **Order settings** is the gear beside **New order**, for anyone who may edit Orders.
 - **The form** has **Order date**, **Party** and **Address** in one row on a PC, a hairline, then **Orders**: the challan box table ([Challan rows and foot](#challan-rows-and-foot)) with one order in each row, under **Sr.**, **Denier**, **Color**, **Cones**, **Rough weight** and **Job worker**, and **Add row** at its foot. Its window is 60rem wide where the screen allows, so the usual names show whole, and nothing scrolls sideways at 900px. A phone has one card for each row.
 - **A new row** copies the job worker above it and starts on its denier. Enter in the last field adds one. The only row has no remove button; removing a filled one offers **Undo**. A problem names its row (`Row 2: Choose a denier.`).
 - **Edit** has the same table with its one row, no **Add row**, and **Note** last.
-- The heading names the next number, or the range the filled rows take (`Orders / New order ORD-5 to ORD-7`). Choosing a party fills its first address. One saved order is named in the notification and opens; several show `3 orders saved` with their numbers, over the list.
+- The heading names the next number, or the range the filled rows take (`Orders / New order / ORD-5 to ORD-7`). Choosing a party fills its first address. One saved order is named in the notification and opens; several show `3 orders saved` with their numbers, over the list.
 - **No quantity** is `-` everywhere, never `0`.
 - **The record** ([Record views](#record-views)) has seven figures: `Ordered`, `Sent`, `Good`, `Rejected`, `Lost`, `Delivered`, `Left`, cones over kg, and **Not counted** for a return without a count. Then the facts, and one **History** table (`Date`, `What happened`, `Record`, `Cones`, `Weight (kg)`, `Note`), oldest first, with links where the person may follow them. The next step is the main button while work remains; the rest is under the three dots.
 
@@ -608,7 +624,7 @@ Built like Orders. A row has **Restore** for records the person may restore. Its
 ### Logs
 
 - Managers only. Newest first under **Today**, **Yesterday** and dates.
-- One row for each change. On a PC the columns are **Time**, **Action**, **Record**, **Change** and **By**; a narrow list puts the record and the time on one line, then the action and the person, then the changed fields. The action (**Added**, **Edited**, **Deleted**, **Restored**) is a colored word, never a pill.
+- One row for each change. On a PC the columns are **Time**, **Action**, **Record**, **Change** and **By**; a narrow list puts the record and the time on one line, then the action and the person, then the changed fields, and has no heading row to pin. Day headings scroll with their rows. The action (**Added**, **Edited**, **Deleted**, **Restored**) is a colored word, never a pill.
 - **Change** holds one field on each line as `Field: before → after`, with **Blank** for nothing. A new record shows `Field: value`. Past four fields the row shows three and opens the rest. The firm stands beside the record only for someone with more than one. The area is a filter, not a fact on the row.
 - Search, [date range](#date-range), **Area**, **Action** and **Firm**; no sort and no actions.
 
@@ -635,7 +651,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The screen hides what a person
 - One page with five lists as chips: companies, parties, colors, deniers, tare items. They start empty.
 - **Columns:** Companies **Name**, **Phone**, **Email**, **GST number**; Parties **Name**, **Phone**, **GST number**, **Addresses**; Tare items **Name**, **Weight (kg)**, **Applies to**; the other two **Name**. A phone card has the name and one line of facts.
 - **Records** open in windows; **Edit** is the main button, and a saved edit returns to the view. A company lists its phone numbers one below the other, email, website, GST and PAN numbers and address; a party its addresses; a color and a denier their **Color recipes** with a small shade; a tare item its weight and use.
-- **Forms:** phone numbers stack with a remove button each and **Add phone** below. A tare item has `Name`, `Weight (kg)` (blank reads `0 kg`) and `Applies to` (`Per cone`, `Per row`). More details are folded and open by themselves when they hold something. An optional select offers **Not specified**.
+- **Forms:** phone numbers stand two to a row, each with a remove button once there are two, and **Add phone** takes the next free place; on a phone they stack. A tare item has `Name`, `Weight (kg)` (blank reads `0 kg`) and `Applies to` (`Per cone`, `Per row`). More details are folded and open by themselves when they hold something. An optional select offers **Not specified**.
 
 ### Challans, drafts and Color recipes
 
@@ -656,9 +672,9 @@ Rules: [spec.md](spec.md#users-and-staff-access). The screen hides what a person
 
 **The record:** **Net weight**, **Gross**, **Tare**, **Boxes**, **Cones**, then type, date, financial year only when numbering restarts, order, tare items, address and remarks, then a table for each lot without empty columns. **Delete challan** stands apart. A deleted entry opens a not-found page that names the Recycle bin.
 
-**Challan settings** (the gear) has two headings, **Delivery Challan** with the two fixed ones and **Custom challans**, each over one list with **Name** and **Next number**. A fixed one reads **Not set up yet** until it has settings, and its menu says **Set up** in place of **Edit**. **Add custom challan** is the only add button. The form is the first-use popup's, in a window: **Next number** in place of **Start from** once saved, and **Name** first for a custom one. Someone who may only look sees the same lists without buttons.
-
 **Paper** takes nothing from the screen's theme: Arial with a Georgia masthead, black rules and bold in place of fills, millimetres and points. A copy is 105 by 148 mm with a dashed cut line. Blank GSTIN, PAN and phone lines are left out. **Sr.** is the first column, as wide as three digits, and counts on through all lots and pages, the same on every copy.
+
+**Labels** ([label-pdf.ts](src/main/lib/pdf/label-pdf.ts)) are pure black on white in Inter, whose five weights travel in the file ([label-fonts.py](scripts/label-fonts.py) makes them). A label is 96 by 88.5 mm in the middle of its 105 by 99 mm part, ruled with a 1.6 mm top line, on three equal columns: lot, cheese and shade start on the third. The carton number is the largest, then the heading, and net is the heaviest weight. Our name takes a slimmer heading than the party does. Names step down half a point at a time, lines of even length, to 8 points on whole words and smaller only for a very long one. Cut lines are dashed and end 5 mm from the edge of the sheet.
 
 **Color recipes**
 
@@ -671,7 +687,7 @@ Rules: [spec.md](spec.md#users-and-staff-access). The screen hides what a person
 
 - Tracks yarn; **New challan** opens the send form in Challans and comes back. Chips: **Job workers**, **Returned**, **Rejected**, with counts.
 - **Job workers:** one row each with sent, good (and `not counted`), rejected, lost and pending, plus cones sent without an order. Opening one shows their lots in the same place, with the name as a tag to remove. Searching here lists matching lots that are out. **Filters** has **Order**: All or **No order**.
-- **A lot** has **Mark returned**, or **Assign to order** when it has none, beside its dots.
+- **A lot** has only its three dots, with **Mark returned**, **Return with count** and **Assign to order** in them.
 - **Rejected** ticks cones for **Send for re-dyeing**, or **Remove** with Undo.
 - **The send form** is the challan form with lots and boxes, suggesting past cone counts. **No challan** saves without a number or paper. Orders with the same denier, color and job worker become one lot; several job workers follow one another (`1 of 2`).
 - **Return with count:** **Return date**, a hairline, then **Cones back**, **Rejected** and **Weight (kg)**; **Rejected weight (kg)** and **Note** under **More**. When fewer come back, it asks whether the rest stays with the job worker, the default, or is lost. When more come back, a warning says how many (**3 cones more than sent. You can still save.**).
@@ -685,11 +701,15 @@ Rules: [spec.md](spec.md#users-and-staff-access). The screen hides what a person
 
 ### Settings
 
-- **On a PC** a window of at most 960 by 720px, 24px from the edges, in the page tone. Its rail uses the sidebar's rows, with **Search** on top (the `/` key) that finds single settings. Groups: **Account** (Account, Connected devices) and **App** (Appearance, Controls, Updates, and Permissions on Android). The heading reads `Settings / <Section>`.
-- **On a phone** an index of the same groups as cards, one line for each section with a 32px tile, no search and no summary of values, then the section as a page.
+- **On a PC** a window of at most 960 by 720px, 24px from the edges, in the page tone. Its rail uses the sidebar's rows in the three groups of [spec.md](spec.md#settings), with **Search** on top (the `/` key) that finds single settings. The arrows, Home and End walk the rail. The heading reads `Settings / <Section>`, with the firm select beside Close.
+- **On a phone** an index of the same groups as cards, one line for each section with a 32px tile, no search and no summary of values, then the section as a page, with the firm select first. The select stays in place while the section scrolls, except while someone types.
 - **Every section** is a quiet group heading and one card of rows: name and hint at the left, value or control at the right ([settings-group.tsx](src/main/ui/components/settings-group.tsx)). A single group has no heading, so **This device** shows only where there is a second one.
 - **Controls:** on or off is `Switch`, steps are `Stepper`, a short choice is segmented, a color is a row of discs with a ring and check.
-- **Appearance:** Color mode, Theme, Contrast, Text size. **Controls** has **Start with system** on Windows and macOS, off with a reason on Linux. Closing the PC window keeps the app in the tray with **Open** and **Quit**.
+- **A typed setting** (`SettingsField`) is a row too: its label at the left, its field at the right, every field 17rem wide. Below a 27rem pane the field goes under its label, and long text such as **Terms** always does. Its error stands under it, and nowhere else. A number being set up is followed by one row that shows it as it will print.
+- **Save and Cancel** stand at the foot of the pane, outside its scroll, and only while something has changed. On a challan that has no settings yet they stand from the start. After a save the focus goes to the pane's heading.
+- **A row that opens more** (`SettingsOpenRow`) is one target from edge to edge, with a chevron, or with the small button that says what comes first (**Set up**). **Add custom challan** is the last row of its card, with a plus where the others have their chevron.
+- **One challan** opens in the same pane, Back at the start of the heading, its name leading the pane at `--text-title`. Closing it puts the focus back on its row. **Delete custom challan** stands in its own card at the end. Someone who may only look sees the same rows with values in place of fields.
+- **Appearance:** Color mode, Theme, Contrast, Text size. **Controls** has **Start with system** on Windows and macOS, off with a reason on Linux. **Printing**, on the desktop app, has **Print from other devices** and **Name of this PC**. Closing the PC window keeps the app in the tray with **Open** and **Quit**.
 - **Account:** name, phone, email and role, **Edit profile** for the main admin, and **Sign out** in its own card at the end.
 - **AI connections:** **Allow AI connections**, then each connection with its status, switch and menu, and **New connection** in the heading. The code window has three steps, **Address** and **Code**, each with a copy button.
 
@@ -746,8 +766,8 @@ Where it exists: [spec.md](spec.md#navigation-and-screen-memory).
 
 ## 6. Automated contract checks
 
-- **Movement and loading:** `layout-jumps.spec.ts` holds the data back on every screen and fails when anything moves, blanks or answers early. `steady-screens.spec.ts` and `steady-work.spec.ts` record every frame of a normal day. `no-flicker`, `loading-consistency` and `cold-boot` guard the first paint, `skeleton-first-paint.test.ts` one frame for each route, `chunk-graph.contract.test.ts` what the first paint loads.
-- **Looks:** `visual-guards.test.ts` (colors and sizes from tokens, headings, one Close, layers, fonts), `headings.spec.ts` (one slash at most, a record's name first in its details), `contrast-settings`, `theme-mode-motion`, `color-motion-consistency`, `forced-colors-menu-rows`, `text-size`, `button-families`, `controls`.
+- **Movement and loading:** `layout-jumps.spec.ts` holds the data back on every screen and fails when anything moves, blanks or answers early. `steady-screens.spec.ts` and `steady-work.spec.ts` record every frame of a normal day. `pinned-rows.spec.ts` scrolls every list and fails when a control row, heading or chip moves or a row shows in a gap. `no-flicker`, `loading-consistency` and `cold-boot` guard the first paint, `skeleton-first-paint.test.ts` one frame for each route, `chunk-graph.contract.test.ts` what the first paint loads.
+- **Looks:** `visual-guards.test.ts` (colors and sizes from tokens, headings, one Close, layers, fonts), `headings.spec.ts` (where a slash stands, a record's name first in its details), `contrast-settings`, `theme-mode-motion`, `color-motion-consistency`, `forced-colors-menu-rows`, `text-size`, `button-families`, `controls`.
 - **Behavior:** the other files in [tests/ui](tests/ui) are named after the screen they guard.
 
 The Android launch colors have no automatic check. A new shared rule needs a token first.

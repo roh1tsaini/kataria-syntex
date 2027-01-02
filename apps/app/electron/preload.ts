@@ -15,12 +15,19 @@
  *   preference
  * - window controls for the custom title bar (minimize / toggle-maximize /
  *   close / maximized state) + host platform
+ * - print station: this PC's switch and name, and the jobs other devices send,
+ *   whose PDFs the page makes
  * - update bridge: check / status events / quit-and-install
  * Nothing else crosses the boundary.
  */
 import { contextBridge, ipcRenderer } from "electron";
 import type { PdfRequest } from "./pdf-file";
+import type {
+  PrintFailure,
+  StationJob,
+} from "@kataria-syntex/shared/printing-core";
 import type { DesktopStartupSettings } from "./startup";
+import type { MadePdf, StationStatus } from "./station/station";
 import type { AppIdle, UpdateRestartResult, UpdateStatus } from "./updater";
 import type {
   WhatsAppAccountResult,
@@ -180,6 +187,23 @@ const desktop = {
     openAtLogin: boolean,
   ): Promise<DesktopStartupSettings> =>
     ipcRenderer.invoke("kc:startup:set", openAtLogin),
+  getStation: (): Promise<StationStatus> =>
+    ipcRenderer.invoke("kc:station:get"),
+  setStation: (
+    change: Partial<Pick<StationStatus, "on" | "name">>,
+  ): Promise<StationStatus> => ipcRenderer.invoke("kc:station:set", change),
+  onStationJob: (cb: (job: StationJob) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, job: StationJob) =>
+      cb(job);
+    ipcRenderer.on("kc:station:job", listener);
+    return () => {
+      ipcRenderer.removeListener("kc:station:job", listener);
+    };
+  },
+  stationJobMade: (
+    id: string,
+    answer: MadePdf | { failure: PrintFailure },
+  ): Promise<void> => ipcRenderer.invoke("kc:station:made", id, answer),
   onMaximizedChange: (cb: (maximized: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, maximized: boolean) =>
       cb(maximized);
