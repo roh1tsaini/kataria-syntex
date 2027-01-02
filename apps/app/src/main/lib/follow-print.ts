@@ -32,6 +32,9 @@ const WHY: Record<PrintFailure, string> = {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const lostAnswer = (error: unknown) =>
   error instanceof ApiError && error.isNetworkError;
+/** The server may still have taken what it did not answer. */
+const noAnswer = (error: unknown) =>
+  lostAnswer(error) || (error instanceof ApiError && error.status >= 500);
 
 /** Says where the job stands, always in the same notification. */
 function show(job: PrintJobView, station: string, cancel: () => void): void {
@@ -77,7 +80,7 @@ async function send(request: PrintJobRequest): Promise<PrintJobView> {
   try {
     return (await sendPrintJob(request)).job;
   } catch (error) {
-    if (!lostAnswer(error)) throw error;
+    if (!noAnswer(error)) throw error;
     await pause(RETRY_MS);
     return (await sendPrintJob(request)).job;
   }
@@ -130,10 +133,7 @@ export async function printOnStation(
       next = (await printJobAfter(id, job.state)).job;
     } catch (error) {
       if (!samePerson()) return;
-      if (
-        lostAnswer(error) ||
-        (error instanceof ApiError && error.status >= 500)
-      ) {
+      if (noAnswer(error)) {
         await pause(RETRY_MS);
         continue;
       }

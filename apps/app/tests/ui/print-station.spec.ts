@@ -200,6 +200,28 @@ test("a job nobody took can be cancelled", async ({ page, sample }) => {
   await expect(notice(page, "Print cancelled")).toBeVisible();
 });
 
+test("a job the server took without saying so is followed, not called failed", async ({
+  page,
+  sample,
+}) => {
+  const office = sample.print.connect("OFFICE-PC");
+  await openChallan(page);
+  await choosePc(page, "OFFICE-PC");
+  let lost = 0;
+  await page.route("**/api/print/jobs", async (route) => {
+    if (lost++ > 0) return route.fallback();
+    await route.fetch();
+    await route.fulfill({
+      status: 502,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "print_unavailable" }),
+    });
+  });
+  await sheet(page).getByRole("button", { name: "Print", exact: true }).click();
+  await expect(notice(page, "Sent to OFFICE-PC")).toBeVisible();
+  expect(office.jobs).toHaveLength(1);
+});
+
 test("a PC that refuses, or has gone, is said in plain words", async ({
   page,
   sample,

@@ -196,6 +196,20 @@ describe("changing an order", () => {
       });
   });
 
+  test("the same edit again after a lost answer is not someone else's change", async () => {
+    const { db, auth, order, all } = testFirm();
+    const id = (await order())[0]?.id ?? "";
+    const save = (notes: string) =>
+      updateOrder(db, auth, "firm", id, { ...input, notes, revision: 1 });
+    const { order: first } = await save("Gate 2");
+    const logged = all("select * from change_history").length;
+    expect((await save("Gate 2")).order).toEqual(first);
+    expect(all("select * from change_history")).toHaveLength(logged);
+    await expect(save("Gate 3")).rejects.toMatchObject({
+      code: "order_revision_conflict",
+    });
+  });
+
   test("a deleted party or color stays where it was and cannot be chosen anew", async () => {
     const { db, auth, order } = testFirm();
     const id =

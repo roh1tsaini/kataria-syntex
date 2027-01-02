@@ -31,8 +31,10 @@ import {
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
+import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { lotColorText, lotLabel, parseOptionalWhole } from "./job-work-format";
@@ -67,6 +69,11 @@ export function AssignLotDialog({
   const formRef = useRef<HTMLFormElement>(null);
   useEnterToNext(formRef);
   usePendingSaveGuard(saving);
+  const [untouched] = useState({ colorId, shares });
+  const { requestBack, dialog } = useDiscardGuard(
+    !saving && isSnapshotDirty(untouched, { colorId, shares }),
+    onClose,
+  );
 
   const colorsQuery = useQuery({
     ...masterListQuery(account, "color"),
@@ -146,12 +153,14 @@ export function AssignLotDialog({
       const result = await assignJobWorkLot(companyId, lot.id, {
         colorId,
         allocations,
+        lotUpdatedAt: lot.updatedAt,
       });
       void invalidateFlowQueries(companyId);
       toast.success(`${lotLabel(lot.lotNo)} updated`);
       onAssigned?.(result.lot);
       onClose();
     } catch (error) {
+      void invalidateFlowQueries(companyId);
       toast.error("Could not update the lot", {
         description: friendlyError(error),
       });
@@ -164,9 +173,10 @@ export function AssignLotDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !saving) onClose();
+        if (!open && !saving) requestBack();
       }}
     >
+      {dialog}
       <DialogContent presentation="form" className="max-w-md">
         <DialogHeader>
           <DialogTitle>Update {lotLabel(lot.lotNo)}</DialogTitle>
@@ -258,7 +268,7 @@ export function AssignLotDialog({
             type="button"
             variant="outline"
             disabled={saving}
-            onClick={onClose}
+            onClick={requestBack}
           >
             Cancel
           </Button>

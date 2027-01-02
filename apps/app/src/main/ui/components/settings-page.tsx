@@ -1076,6 +1076,16 @@ function SettingsWindow() {
   const searchRef = useRef<HTMLInputElement>(null);
   const flashCleanupRef = useRef<(() => void) | null>(null);
   const [opener] = useState(takeSettingsOpener);
+  // Browser Back takes the window away without closing it, so nothing else
+  // hands the focus back.
+  useEffect(
+    () => () => {
+      if (document.activeElement !== document.body) return;
+      if (opener && canTakeFocus(opener)) opener.focus({ preventScroll: true });
+      else focusAfterClose(opener);
+    },
+    [opener],
+  );
   // The search index only lists parts that exist on this device: no
   // Permissions off Android, no Printing off the desktop app.
   const hits = useMemo(() => {

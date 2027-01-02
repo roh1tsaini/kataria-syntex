@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures/app";
+import { addOpenOrders, expect, test } from "./fixtures/app";
 
 test("Home shows three board columns with counts and no See all links", async ({
   page,
@@ -240,4 +240,46 @@ test("empty Home shows the three first steps with links", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: "Make an order" }),
   ).toHaveAttribute("href", "/orders?task=new");
+});
+
+test("Home comes back where it was after an order is opened from a card", async ({
+  page,
+  sampleApi,
+  isMobile,
+}) => {
+  await addOpenOrders(sampleApi, 28);
+  await page.goto("/");
+  const lane = page.getByRole("region", { name: "Not sent", exact: true });
+  await expect(lane.locator(".board-card").first()).toBeVisible();
+  const scrollTop = () =>
+    lane.evaluate(
+      (element, phone) =>
+        element.querySelector(".home-lane-scroll")?.scrollTop ??
+        element.closest(phone ? ".shell-scroll" : ".shell-tab-pane")
+          ?.scrollTop ??
+        -1,
+      isMobile,
+    );
+  const card = lane.locator(".board-card").filter({ hasText: "ORD-20" });
+  for (let step = 0; (await card.count()) === 0 && step < 20; step += 1)
+    // In one go: the window of cards changes under a waiting locator.
+    await lane.evaluate((element) => {
+      [...element.querySelectorAll(".board-card")].at(-1)?.scrollIntoView();
+      return new Promise((done) => setTimeout(done, 50));
+    });
+  await card.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const before = await scrollTop();
+  expect(before).toBeGreaterThan(200);
+
+  await card.getByRole("link").click();
+  await expect(page.locator('[data-work-page="order-details"]')).toBeVisible();
+  await page.goBack();
+  await expect(card).toBeVisible();
+  await expect.poll(scrollTop).toBe(before);
+
+  // Opened afresh, Home starts at its top.
+  await page.goto("/");
+  await expect(lane.locator(".board-card").first()).toBeVisible();
+  await expect.poll(scrollTop).toBe(0);
 });

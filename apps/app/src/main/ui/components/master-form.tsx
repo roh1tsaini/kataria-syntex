@@ -13,12 +13,13 @@ import {
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
 import { toPhone } from "@kataria-syntex/shared/phone";
-import { saveMasterRecord } from "@/lib/business-api";
+import { readMasterRecord, saveMasterRecord } from "@/lib/business-api";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { MasterFields } from "@/ui/components/master-fields";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { rebaseDraft, useSettingsDraft } from "@/ui/hooks/use-settings-draft";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
@@ -60,17 +61,22 @@ export function MasterFormPage({
   onBack: () => void;
   onSaved: (record: MasterRecord) => void;
 }) {
-  const [draft, setDraft] = useState(
-    () => editing ?? { ...newMaster(kind), name: "" },
-  );
+  const [blank] = useState<MasterInput>(() => ({
+    ...newMaster(kind),
+    name: "",
+  }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
+  const {
+    initial,
+    draft,
+    change: setDraft,
+  } = useSettingsDraft<MasterInput>(editing ?? blank, saving);
   // A pending save holds the browser-history trap and blocks in-app navigation.
   usePendingSaveGuard(saving);
-  const [baseline] = useState(draft);
   const { requestBack, dialog } = useDiscardGuard(
-    isSnapshotDirty(comparableMaster(baseline), comparableMaster(draft)),
+    isSnapshotDirty(comparableMaster(initial), comparableMaster(draft)),
     onBack,
   );
   const formRef = useRef<HTMLFormElement>(null);
@@ -98,7 +104,17 @@ export function MasterFormPage({
     setSaving(true);
     setErrors({});
     try {
-      const { record } = await saveMasterRecord(parsed.data, editing?.id);
+      // Someone else may have saved this record since the form was filled.
+      const values = editing
+        ? rebaseDraft(
+            masterInputSchema.parse(initial),
+            parsed.data,
+            masterInputSchema.parse(
+              (await readMasterRecord(kind, editing.id)).record,
+            ),
+          )
+        : parsed.data;
+      const { record } = await saveMasterRecord(values, editing?.id);
       if (editing) toastUpdate("Details saved");
       else toastSuccess(`${record.name} added`);
       onSaved(record);

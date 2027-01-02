@@ -955,18 +955,14 @@ test("company details validate, survive a failed save and update the switcher", 
   );
   await form.getByLabel("GST number", { exact: true }).fill("24ABCDE1234F1Z5");
   await form.getByLabel("PAN number", { exact: true }).fill("ABCDE1234F");
-  await page.route(
-    "**/api/masters/company/*",
-    async (route) => {
-      if (route.request().method() !== "PUT") return route.fallback();
-      await route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ error: "internal_server_error" }),
-      });
-    },
-    { times: 1 },
-  );
+  await page.route("**/api/masters/company/*", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "internal_server_error" }),
+    });
+  });
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(
     page.locator(".toast-slot", {
@@ -976,6 +972,7 @@ test("company details validate, survive a failed save and update the switcher", 
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
     "Kataria Syntex Trading",
   );
+  await page.unroute("**/api/masters/company/*");
   await fits(page);
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(form).not.toBeVisible();
@@ -2050,4 +2047,27 @@ test("removing a row or a record keeps the keyboard's place", async ({
       page.locator(".register-section [data-index] button:focus"),
     ).toBeVisible();
   }
+});
+
+test("the largest text leaves the Actions heading whole", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A phone has cards.");
+  await page.addInitScript(() =>
+    localStorage.setItem("threads-text-size.v1", "20"),
+  );
+  await page.setViewportSize({ width: 768, height: 720 });
+  await page.goto("/masters?list=party");
+  const heading = page.getByRole("columnheader", { name: "Actions" });
+  await expect(heading).toBeVisible();
+  await expect(registerRows(page).first()).toBeVisible();
+  expect(
+    await heading.evaluate((cell) => {
+      const words = document.createRange();
+      words.selectNodeContents(cell);
+      const room = cell.getBoundingClientRect().right;
+      return room - words.getBoundingClientRect().right;
+    }),
+  ).toBeGreaterThanOrEqual(0);
 });

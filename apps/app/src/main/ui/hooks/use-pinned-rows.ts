@@ -60,7 +60,11 @@ export function usePinnedRows(
     if (!element || !page || !list || page.scrollTop <= 0) return;
     const over =
       element.getBoundingClientRect().bottom - list.getBoundingClientRect().top;
-    if (over > 0) page.scrollTop -= over;
+    if (over <= 0) return;
+    page.scrollTop -= over;
+    // The browser tells of it a frame later. The list measures its new rows
+    // before that, and would scroll back to where it last knew the page was.
+    page.dispatchEvent(new Event("scroll"));
   }, [criteriaKey]);
   return pinned;
 }

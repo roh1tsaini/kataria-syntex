@@ -280,6 +280,8 @@ const jobWorkLotStateSchema = object({
   sentCones: nonNegativeInt.nullable(),
   sentKg: nonNegativeKg.nullable(),
   isRedye: boolean(),
+  /** When the lot, its returns or its orders last changed. */
+  updatedAt: string(),
   closedAt: string().nullable(),
   lostCones: nonNegativeInt,
   lostKg: nonNegativeKg,
@@ -310,6 +312,9 @@ const jobWorkRecordDetailSchema = object({
 });
 export type JobWorkRecordDetail = ZodInfer<typeof jobWorkRecordDetailSchema>;
 
+/** The `updatedAt` of the lot a form was filled from. */
+const lotUpdatedAt = string().max(40).optional();
+
 export const jobWorkReturnCreateSchema = object({
   company: id.optional(),
   date: iso.date(),
@@ -319,12 +324,14 @@ export const jobWorkReturnCreateSchema = object({
   rejectedKg: nonNegativeKg.optional().default(0),
   note: text(1000).optional().default(""),
   rest: zEnum(RETURN_REST_MODES).optional().default("pending"),
+  lotUpdatedAt,
 });
 export type JobWorkReturnCreate = ZodInfer<typeof jobWorkReturnCreateSchema>;
 
 export const jobWorkBulkReturnSchema = object({
   company: id.optional(),
-  lotIds: array(id).min(1).max(100),
+  /** A job worker's whole list can be ticked at once. */
+  lotIds: array(id).min(1).max(500),
   date: iso.date(),
 });
 export type JobWorkBulkReturn = ZodInfer<typeof jobWorkBulkReturnSchema>;
@@ -338,6 +345,7 @@ export const jobWorkReturnUpdateSchema = object({
   rejectedKg: nonNegativeKg.optional().default(0),
   note: text(1000).optional().default(""),
   rest: zEnum(RETURN_REST_MODES).optional(),
+  lotUpdatedAt,
 });
 export type JobWorkReturnUpdate = ZodInfer<typeof jobWorkReturnUpdateSchema>;
 
@@ -352,6 +360,7 @@ export const jobWorkLotAssignSchema = object({
   )
     .max(100)
     .optional(),
+  lotUpdatedAt,
 });
 export type JobWorkLotAssign = ZodInfer<typeof jobWorkLotAssignSchema>;
 

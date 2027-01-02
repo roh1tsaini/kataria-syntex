@@ -595,8 +595,9 @@ function createWindow(startMinimized = false): void {
 
   win.once("ready-to-show", () => {
     if (resume === "inactive") win.showInactive();
+    // Someone who opened the app while it was still loading keeps it open.
+    else if (!resume || win.isVisible()) win.show();
     else if (resume === "minimized") win.minimize();
-    else if (resume !== "hidden") win.show();
     warmGuestTimer = setTimeout(() => {
       warmGuestTimer = null;
       void loadWhatsApp().then(

@@ -81,7 +81,8 @@ export function LoadingBadge({ className = "w-16" }: { className?: string }) {
 
 const ACTIONS: LoadingColumn = {
   label: "Actions",
-  width: "4.25rem",
+  // Grows with enlarged text, so its heading is never cut at the edge.
+  width: "calc(4.25rem * max(1, var(--text-scale)))",
   headClass: "register-col-actions text-right",
   cellClass: "register-col-actions",
   // One three-dot trigger, exactly as a loaded row renders it, disabled.

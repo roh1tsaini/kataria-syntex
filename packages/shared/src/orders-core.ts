@@ -28,6 +28,30 @@ export const isSameYarn = (a: OrderYarn, b: OrderYarn): boolean =>
   a.denier.trim().toLowerCase() === b.denier.trim().toLowerCase() &&
   (a.colorId || null) === (b.colorId || null);
 
+type OrderEdit = OrderYarn & {
+  date: string;
+  partyId: string;
+  deliveryLocationId: string | null;
+  jobWorkerId: string | null;
+  targetCones: number | null;
+  targetKg: number | null;
+  notes: string | null;
+  revision: number;
+};
+
+/** An order already holds this edit: the same save again after a lost answer. */
+export const isSavedEdit = (order: OrderEdit, edit: OrderEdit): boolean =>
+  order.revision > edit.revision &&
+  order.date === edit.date &&
+  order.partyId === edit.partyId &&
+  order.deliveryLocationId === edit.deliveryLocationId &&
+  order.denier === edit.denier &&
+  order.colorId === edit.colorId &&
+  order.jobWorkerId === edit.jobWorkerId &&
+  order.targetCones === edit.targetCones &&
+  order.targetKg === edit.targetKg &&
+  order.notes === edit.notes;
+
 /** Existing candidates must already be scoped to the company, party and date. */
 export function findDuplicateOrderMatches<
   T extends OrderYarn & { status: OrderStatus },

@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import {
   DEFAULT_ORDER_PREFIX,
+  isSavedEdit,
   ORDER_CREATE_OPERATION_SCOPE,
   fmtDay,
   typedDay,
@@ -578,6 +579,7 @@ export function devOrdersApi(
     if (!row) return c.json({ error: "not_found" }, 404);
     const parsed = orderUpdateInputSchema.safeParse(await c.req.json());
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    if (isSavedEdit(row.order, parsed.data)) return c.json(envelope(row.order));
     if (parsed.data.revision !== row.order.revision)
       return c.json({ error: "order_revision_conflict" }, 409);
     const names = resolveEntry(parsed.data, row.order);

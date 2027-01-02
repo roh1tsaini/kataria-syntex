@@ -50,6 +50,7 @@ describe("order history rows", () => {
       sentKg: 80,
       isRedye: false,
       closedAt: "2026-12-05T10:00:00.000Z",
+      updatedAt: "2026-12-05T10:00:00.000Z",
       lostCones: 0,
       lostKg: 0,
       rejectsRemovedCones: 0,
@@ -206,6 +207,7 @@ describe("order history rows", () => {
       sentKg: null,
       isRedye: false,
       closedAt: "2026-12-04T09:00:00.000Z",
+      updatedAt: "2026-12-04T09:00:00.000Z",
       lostCones: 0,
       lostKg: 0,
       rejectsRemovedCones: 0,
@@ -250,5 +252,41 @@ describe("order history rows", () => {
     expect(returned?.cones).toBeNull();
     expect(returned?.weightKg).toBeNull();
     expect(returned?.note).toBe("Not counted · Lot 109");
+
+    // Rejects nobody weighed, and rejects taken off after midnight in India.
+    const [back] = lot.returns ?? [];
+    const settled = buildOrderHistoryRows({
+      order,
+      lots: [
+        {
+          ...lot,
+          closedAt: "2026-12-04T20:00:00.000Z",
+          lostCones: 2,
+          rejectsRemovedCones: 3,
+          returns: back && [{ ...back, cones: 38, rejectedCones: 3 }],
+        },
+      ],
+      deliveries: [],
+      linkedRecords: [],
+    });
+    const event = (what: string) => settled.find((item) => item.what === what);
+    expect(event("Rejected")).toMatchObject({ cones: 3, weightKg: null });
+    expect(event("Lost")).toMatchObject({ cones: 2, weightKg: null });
+    expect(event("Rejects removed")?.date).toBe("2026-12-04");
+    expect(
+      buildOrderHistoryRows({
+        order,
+        lots: [
+          {
+            ...lot,
+            closedAt: null,
+            rejectsRemovedCones: 3,
+            returns: back && [{ ...back, cones: 38, rejectedCones: 3 }],
+          },
+        ],
+        deliveries: [],
+        linkedRecords: [],
+      }).map((item) => item.what),
+    ).toEqual(["Ordered", "Sent", "Returned", "Rejected", "Rejects removed"]);
   });
 });

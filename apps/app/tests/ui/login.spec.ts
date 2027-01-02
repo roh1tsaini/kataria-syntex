@@ -391,6 +391,33 @@ test("an uncertain start retries the same request identity", async ({
   expect(requests[0]).toEqual(requests[1]);
 });
 
+test("a start the server refused is not sent again as it was", async ({
+  page,
+}) => {
+  await guest(page);
+  const ids: string[] = [];
+  await page.route("**/api/auth/login/start", async (route) => {
+    ids.push(route.request().postDataJSON().requestId);
+    // The first answer is lost, and the request has expired by the second try.
+    if (ids.length === 1) return route.abort("connectionfailed");
+    if (ids[ids.length - 1] === ids[0])
+      return route.fulfill({ status: 401, json: { error: "invalid_code" } });
+    return route.fallback();
+  });
+  await page.goto("/auth");
+  await page.getByRole("button", { name: "Email", exact: true }).click();
+  await page.getByLabel("Email", { exact: true }).fill("operator");
+  const send = page.getByRole("button", { name: "Continue", exact: true });
+  await send.click();
+  await expect.poll(() => ids.length).toBe(1);
+  await send.click();
+  await expect.poll(() => ids.length).toBe(2);
+  await send.click();
+  await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
+
 test("an app too old to sign in is asked to update, not signed out", async ({
   page,
 }, info) => {

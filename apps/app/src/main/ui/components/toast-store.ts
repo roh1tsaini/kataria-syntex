@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { noticeWords } from "@/ui/lib/notice-words";
 import { hapticError, hapticSuccess, hapticWarning } from "@/lib/platform";
 
@@ -441,8 +441,12 @@ export const toast = {
   dismiss,
 };
 
-// A new account must never see the last account's notices.
-registerDataCache(clearAll);
+// A new account must never see the last account's notices. A change of someone's
+// own access is no new account: the notice that says why a save was refused
+// stays while the pages behind it start again.
+useAuth.subscribe(({ user }, before) => {
+  if (user?.id !== before.user?.id) clearAll();
+});
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);

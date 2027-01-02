@@ -1,4 +1,4 @@
-import { addOpenOrders, test, expect } from "./fixtures/app";
+import { addOpenOrders, startChallan, test, expect } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 import { beginPointerDrag } from "./fixtures/pointer-drag";
 import { openTab } from "./fixtures/work-tab";
@@ -753,6 +753,58 @@ test("Settings opened with its shortcut gives the focus back", async ({
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-settings-dialog]")).toHaveCount(0);
   await expect(remarks).toBeFocused();
+});
+
+test("Back and Forward over Settings keep an unsaved form and its place", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A phone leaves the form for Settings.");
+  await page.goto("/challans");
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const remarks = page
+    .locator('[data-work-page="challan-form"]')
+    .getByLabel("Remarks", { exact: true });
+  await remarks.fill("Handle dry");
+  const settings = page.locator("[data-settings-dialog]");
+  const question = page.getByRole("alertdialog");
+  await page.keyboard.press("Control+,");
+  await expect(settings).toBeVisible();
+  await page.goBack();
+  await expect(settings).toHaveCount(0);
+  await expect(remarks).toBeFocused();
+  await page.goForward();
+  await expect(settings).toBeVisible();
+  await expect(question).toHaveCount(0);
+  await page.goBack();
+  await expect(settings).toHaveCount(0);
+  await expect(remarks).toHaveValue("Handle dry");
+  await page.goBack();
+  await expect(question).toBeVisible();
+});
+
+test("the firm in use is not deleted while another tab has unsaved work", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A phone has one page.");
+  await startChallan(page, "Handle dry");
+  await page.getByRole("button", { name: "New work tab" }).click();
+  await page.getByRole("menuitem", { name: "Masters", exact: true }).click();
+  await page
+    .getByRole("button", { name: "More actions for Kataria Syntex" })
+    .click();
+  await page.getByRole("menuitem", { name: /^Delete/ }).click();
+  await expect(
+    page.locator(".toast-slot", { hasText: "Another tab has unsaved changes" }),
+  ).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await page.getByRole("tab").first().click();
+  await expect(
+    page
+      .locator('[data-work-page="challan-form"]')
+      .getByLabel("Remarks", { exact: true }),
+  ).toHaveValue("Handle dry");
 });
 
 test("another tab cannot open the record already being edited", async ({

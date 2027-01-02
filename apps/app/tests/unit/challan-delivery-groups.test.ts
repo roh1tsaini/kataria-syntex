@@ -63,6 +63,7 @@ function makeLot(
     sentKg: 100,
     isRedye: false,
     closedAt: "2026-12-22T10:00:00.000Z",
+    updatedAt: "2026-12-22T10:00:00.000Z",
     lostCones: 0,
     lostKg: 0,
     rejectsRemovedCones: 0,

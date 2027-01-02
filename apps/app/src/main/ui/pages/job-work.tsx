@@ -95,6 +95,7 @@ import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
@@ -511,6 +512,11 @@ export function JobWorkPage() {
     () => lotsQuery.data?.pages.flatMap((page) => page.lots) ?? [],
     [lotsQuery.data],
   );
+  const sectionRef = useRef<HTMLElement>(null);
+  // A lot that came back or was opened again leaves the list it was in.
+  const { recoverRowFocus } = useRowFocusRecovery(lots, sectionRef, {
+    paused: layers.length > 0,
+  });
   const summary = lotsQuery.data?.pages[0]?.summary;
   const workers = useMemo(
     () => workersQuery.data?.workers ?? [],
@@ -645,8 +651,11 @@ export function JobWorkPage() {
   const { markReturned } = oneTapReturn;
   const returnLot = useCallback(
     (lot: JobWorkLotStateRecord) =>
-      void markReturned([lot.id], { label: lotLabel(lot.lotNo) }),
-    [markReturned],
+      void markReturned([lot.id], {
+        label: lotLabel(lot.lotNo),
+        onReturned: () => recoverRowFocus(lot.id),
+      }),
+    [markReturned, recoverRowFocus],
   );
 
   const toggleRejectSelection = useCallback((lotId: string) => {
@@ -672,6 +681,7 @@ export function JobWorkPage() {
       if (!companyId) return;
       try {
         await reopenJobWorkLot(companyId, lot.id);
+        recoverRowFocus(lot.id);
         void invalidateFlowQueries(companyId);
         toast.success(`${lotLabel(lot.lotNo)} reopened`);
       } catch (error) {
@@ -680,7 +690,7 @@ export function JobWorkPage() {
         });
       }
     },
-    [companyId],
+    [companyId, recoverRowFocus],
   );
 
   const actionsFor = useCallback(
@@ -1240,7 +1250,7 @@ export function JobWorkPage() {
         {!companyId ? (
           <CompanyNeeded />
         ) : (
-          <section className="register-section jw-page">
+          <section ref={sectionRef} className="register-section jw-page">
             <RegisterToolbar
               title="Job work"
               criteriaKey={`${effectiveTab}:${windowKey}`}
@@ -1469,7 +1479,12 @@ export function JobWorkPage() {
             companyId={companyId}
             lotIds={returnSheetLotIds}
             onClose={() => setReturnSheetLotIds(null)}
-            onReturned={clearSelection}
+            onReturned={() => {
+              clearSelection();
+              const [lotId] = returnSheetLotIds;
+              if (lotId && returnSheetLotIds.length === 1)
+                recoverRowFocus(lotId);
+            }}
           />
         )}
         {companyId && assignLot && (

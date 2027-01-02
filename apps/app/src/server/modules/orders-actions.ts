@@ -6,6 +6,7 @@ import { RECYCLE_RETENTION_MS } from "@kataria-syntex/shared/recycle-bin";
 import { indiaToday } from "@kataria-syntex/shared/india-time";
 import {
   DEFAULT_ORDER_PREFIX,
+  isSavedEdit,
   ORDER_CREATE_OPERATION_SCOPE,
 } from "@kataria-syntex/shared/orders-core";
 import {
@@ -194,6 +195,7 @@ async function lockedOrder(
   company: string,
   id: string,
   revision: number,
+  edit?: OrderUpdateInput,
 ): Promise<OrderRow> {
   await lockCompany(tx, company);
   const [row] = await tx
@@ -208,7 +210,7 @@ async function lockedOrder(
     )
     .for("update");
   if (!row) throw new OrderError("not_found", 404);
-  if (row.revision !== revision)
+  if (row.revision !== revision && !(edit && isSavedEdit(row, edit)))
     throw new OrderError("order_revision_conflict", 409);
   return row;
 }
@@ -510,8 +512,9 @@ export async function updateOrder(
   input: OrderUpdateInput,
 ): Promise<{ order: OrderRecord }> {
   return businessTransaction(db, auth, async (tx) => {
-    const row = await lockedOrder(tx, company, id, input.revision);
+    const row = await lockedOrder(tx, company, id, input.revision, input);
     const before = await hydratedOne(tx, row);
+    if (row.revision !== input.revision) return { order: before };
     await validateDeniers(tx, [input.denier], row.denier, "denier");
     await validateParties(tx, [input.partyId], "partyId", row.partyId);
     await validateParties(

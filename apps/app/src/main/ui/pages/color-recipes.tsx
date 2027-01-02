@@ -55,6 +55,7 @@ import {
 } from "@/ui/components/register-controls";
 import { RecordUnavailable } from "@/ui/components/record-unavailable";
 import { ColorRecipeGridSkeleton } from "@/ui/components/register-loading";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { WorkLayerStack } from "@/ui/components/work-layer-stack";
 import {
   ColorRecipeDetailsSkeleton,
@@ -426,7 +427,8 @@ export function ColorRecipesPage() {
   );
 
   const loading = recipesQuery.isPending;
-  const failed = recipesQuery.isError;
+  // A failed refresh keeps the rows that are here.
+  const failed = recipesQuery.isError && !recipesQuery.data;
   const addAction = access.edit ? (
     <PagePrimaryAction
       onClick={() => appendLayer({ kind: "new" })}
@@ -530,6 +532,13 @@ export function ColorRecipesPage() {
               }
             />
 
+            {recipesQuery.isError && !failed && (
+              <LoadErrorNotice
+                message={friendlyError(recipesQuery.error)}
+                busy={recipesQuery.isFetching}
+                onRetry={() => void recipesQuery.refetch()}
+              />
+            )}
             <RegisterCard>
               {failed ? (
                 <RegisterError

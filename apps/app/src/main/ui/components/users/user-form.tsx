@@ -22,7 +22,7 @@ import {
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
-import { saveUser } from "@/lib/users-queries";
+import { readUser, saveUser } from "@/lib/users-queries";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { PhoneInput } from "@/ui/components/phone-field";
@@ -38,8 +38,8 @@ import {
 } from "@/ui/components/ui/sliding-choice";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { rebaseDraft, useSettingsDraft } from "@/ui/hooks/use-settings-draft";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
-import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { userFieldErrors } from "./user-text";
 
@@ -71,6 +71,18 @@ function draftOf(user: ManagedUser | null): Draft {
   };
 }
 
+/** What a save sends for these fields. */
+function inputOf(draft: Draft): UserInput {
+  const phone = draft.phone.trim();
+  return {
+    name: draft.name,
+    phone: phone ? (toPhone(phone) ?? phone) : null,
+    email: draft.email.trim() || null,
+    role: draft.role,
+    access: draft.role === "admin" ? NO_ACCESS : draft.access,
+  };
+}
+
 export function UserFormPage({
   user,
   onBack,
@@ -83,42 +95,32 @@ export function UserFormPage({
 }) {
   // Only the developer may make or keep admins.
   const developer = useAuth((state) => state.user?.role === "developer");
-  const [draft, setDraft] = useState(() => draftOf(user));
-  const [baseline] = useState(draft);
   const [errors, setErrors] = useState(userFieldErrors([]));
   const [saving, setSaving] = useState(false);
+  const {
+    initial,
+    draft,
+    dirty,
+    change: set,
+  } = useSettingsDraft<Draft>(draftOf(user), saving);
   const pending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const formId = useId();
   const id = useId();
   const { confirm, dialog: confirmDialog } = useConfirm();
   usePendingSaveGuard(saving);
-  const { requestBack, dialog } = useDiscardGuard(
-    isSnapshotDirty(baseline, draft),
-    onBack,
-  );
-  const set = (patch: Partial<Draft>) =>
-    setDraft((current) => ({ ...current, ...patch }));
+  const { requestBack, dialog } = useDiscardGuard(dirty, onBack);
   const setAccess = (patch: Partial<StaffAccess>) =>
-    setDraft((current) => ({
-      ...current,
-      access: { ...current.access, ...patch },
-    }));
+    set({ access: { ...draft.access, ...patch } });
 
   async function submit() {
     if (pending.current) return;
-    const rawPhone = draft.phone.trim();
-    const normalizedPhone = rawPhone ? toPhone(rawPhone) : null;
-    const parsed = userInputSchema.safeParse({
-      name: draft.name,
-      phone: rawPhone ? (normalizedPhone ?? rawPhone) : null,
-      email: draft.email.trim() || null,
-      role: draft.role,
-      access: draft.role === "admin" ? NO_ACCESS : draft.access,
-    });
-    if (!parsed.success || (rawPhone && !normalizedPhone)) {
+    const input = inputOf(draft);
+    const parsed = userInputSchema.safeParse(input);
+    const badPhone = input.phone !== null && !toPhone(input.phone);
+    if (!parsed.success || badPhone) {
       const next = parsed.success ? {} : userFieldErrors(parsed.error.issues);
-      if (rawPhone && !normalizedPhone) next.phone = PHONE_INCOMPLETE_MESSAGE;
+      if (badPhone) next.phone = PHONE_INCOMPLETE_MESSAGE;
       setErrors(next);
       const messages = Object.values(next);
       notifyFormErrors(messages.length ? messages : "Check the form fields.");
@@ -144,7 +146,14 @@ export function UserFormPage({
       )
         return;
       setSaving(true);
-      await saveUser(parsed.data, user?.id ?? null);
+      // Someone else may have saved this person since the form was filled.
+      const latest = user ? await readUser(user.id) : undefined;
+      await saveUser(
+        latest
+          ? rebaseDraft(inputOf(initial), parsed.data, inputOf(draftOf(latest)))
+          : parsed.data,
+        user?.id ?? null,
+      );
       if (user) toastUpdate("Details saved");
       else toastSuccess(`${parsed.data.name} added`);
       onSaved();

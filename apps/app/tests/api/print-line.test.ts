@@ -203,6 +203,42 @@ describe("print desk in the Workers runtime", () => {
     expect(await late.json()).toEqual({ error: "print_station_offline" });
   }, 20_000);
 
+  test("a renamed PC or a changed printer keeps its line and its job", async () => {
+    const line = await openLine();
+    let gone: number | null = null;
+    void line.closed.then((code) => {
+      gone = code;
+    });
+    hello(line);
+    expect(await line.next()).toEqual({ type: "ready" });
+    const request = jobRequest();
+    await sendJob(request);
+    await line.next();
+    line.socket.send(JSON.stringify({ type: "take", job: request.id }));
+    expect(await line.next()).toEqual({ type: "go", job: request.id });
+
+    const added = { ...LASER, name: "Labels", label: "Labels" };
+    hello(line, {
+      name: "Front desk",
+      printers: [LASER, added],
+      jobs: [request.id],
+    });
+    line.socket.send("ping");
+    expect(await line.next()).toBe("pong");
+    expect(await (await call("/stations")).json()).toEqual({
+      stations: [{ id: STATION, name: "Front desk", printers: [LASER, added] }],
+    });
+    expect(gone).toBeNull();
+    line.socket.send(
+      JSON.stringify({ type: "result", job: request.id, failure: null }),
+    );
+    expect(
+      await (await call(`/jobs/${request.id}?after=printing`)).json(),
+    ).toMatchObject({ job: { state: "done" } });
+    line.socket.close(1000);
+    await line.closed;
+  }, 20_000);
+
   test("signing out closes the line of that session at once", async () => {
     const mine = { devicePlatform: "desktop", sessionId: "s-out" };
     const line = await openLine({}, mine);

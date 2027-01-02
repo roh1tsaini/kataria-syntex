@@ -1,4 +1,4 @@
-import { expect, test, pickRowAction } from "./fixtures/app";
+import { expect, pickRowAction, registerRows, test } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 
 const COMPANY = "test-company";
@@ -919,4 +919,93 @@ test("opening a job worker supports ?worker=, browser Back, phone Back, tag remo
   await expect(
     page.getByRole("dialog").filter({ hasText: /order/i }).first(),
   ).toBeVisible();
+});
+
+test("focus stays at the row after one of its actions", async ({
+  page,
+  sampleApi,
+}) => {
+  await apiJson(
+    sampleApi,
+    "/api/job-work/records",
+    "POST",
+    {
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: COMPANY,
+        date: "2026-12-30",
+        jobWorkerId: "test-worker",
+        jobWorkerName: "Surat Dye Works",
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
+        remarks: "",
+        makeChallan: false,
+        typeId: null,
+        typeName: "",
+        tareItems: [],
+        lots: ["901", "902", "903"].map((lotNo) => ({
+          key: lotNo,
+          lotNo,
+          denier: "150/48",
+          colorId: null,
+          colorLabel: "",
+          allocations: [],
+          redyeOf: [],
+          boxes: [
+            {
+              key: lotNo,
+              boxNo: "",
+              cones: "10",
+              grossKg: "",
+              packingTareKg: "",
+              skipTareIds: [],
+              packType: "box",
+            },
+          ],
+        })),
+      },
+    },
+    {
+      "X-Operation-Id": crypto.randomUUID(),
+      "X-Operation-Created-At": new Date().toISOString(),
+    },
+  );
+  await page.goto("/job-work?worker=test-worker");
+  const row = (lotNo: string) =>
+    registerRows(page).filter({ hasText: `Lot ${lotNo}` });
+  await pickRowAction(row("902"), "Edit");
+  await expect(page.locator('[data-work-page="job-work-form"]')).toBeVisible();
+  await page.goBack();
+  await expect(
+    row("902").getByRole("button", { name: /^More actions for/ }),
+  ).toBeFocused();
+
+  await pickRowAction(row("902"), "Mark returned");
+  await expect(row("902")).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.activeElement?.closest("[data-index]")?.textContent ?? "",
+      ),
+    )
+    .toMatch(/Lot 90[13]/);
+});
+
+test("a color chosen for a lot is not dropped without asking", async ({
+  page,
+}) => {
+  await page.goto("/job-work?worker=test-worker");
+  await pickRowAction(registerRows(page).first(), /Assign to order|Edit color/);
+  const dialog = page.getByRole("dialog");
+  const color = dialog.getByRole("combobox", { name: "Color", exact: true });
+  await color.click();
+  await page.getByRole("option", { name: "SKY", exact: true }).click();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  const question = page.getByRole("alertdialog");
+  await question.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(registerRows(page).first()).toContainText("SKY");
 });

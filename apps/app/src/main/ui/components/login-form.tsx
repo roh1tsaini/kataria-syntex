@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { randomId } from "@kataria-syntex/app-core/id";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -147,6 +148,10 @@ export function LoginForm({
       setError(message);
       notifyFormErrors(message);
       if (!challenge) {
+        // A refused request stays refused, such as one whose answer was lost
+        // and has expired since, so the next try is a new one.
+        if (err instanceof ApiError && !err.isNetworkError)
+          proof.current = null;
         // The field was off while it was sent, and takes the keyboard back.
         focusPending.current = true;
         // A failed start invalidates the Turnstile token, so the widget

@@ -194,7 +194,7 @@ export function buildOrderHistoryRows({
             date,
             what: "Rejected",
             cones: rejected.rejectedCones,
-            weightKg: rejected.rejectedKg,
+            weightKg: rejected.rejectedKg || null,
             danger: true,
           },
           lotNote,
@@ -202,15 +202,16 @@ export function buildOrderHistoryRows({
         );
     }
 
-    const closed = lot.closedAt?.slice(0, 10) ?? lot.date;
+    /** The day of a loss or a removal is not kept; it follows the returns. */
+    const settled = returns.at(-1)?.date ?? lot.date;
     if (lot.lostCones > 0 || lot.lostKg > 0)
       add(
         {
           rank: 4,
-          date: returns.at(-1)?.date ?? closed,
+          date: settled,
           what: "Lost",
           cones: lot.lostCones || null,
-          weightKg: lot.lostKg,
+          weightKg: lot.lostKg || null,
           danger: true,
         },
         lotNote,
@@ -220,7 +221,7 @@ export function buildOrderHistoryRows({
       add(
         {
           rank: 6,
-          date: closed,
+          date: settled,
           what: "Rejects removed",
           cones: lot.rejectsRemovedCones,
         },

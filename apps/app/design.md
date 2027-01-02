@@ -25,7 +25,7 @@ A screen with its own look has its own stylesheet beside it or in [styles](src/m
 - **Dark mode is black:** sidebar and phone header pure black, page `#0a0a0b`, cards `#1b1b1d` (at least 1.15:1 over the page), menus and sheets `#232325` (at least 1.25:1), and a 72 percent dimming behind dialogs. Color appears only on actions, selection, links and focus.
 - **Every surface is solid.** No see-through fill and no blur, so text never smears through a label. Edge fades belong to scrollers ([Scroll edges](#scroll-edges)).
 - **One main action on a screen.** Real records and totals, a clear reading order, and empty, loading and error states that name the task. No decorative charts or promotional words.
-- **Layers** are one ladder of tokens: base 1, sticky 10, calculator page 25, drawer 30, page 31, swipe 32, nav 33, floating action 35, search 45, overlay 50, popover 60, toast 65, skip link 100.
+- **Layers** are one ladder of tokens: base 1, sticky 10, calculator page 25, drawer 30, page 31, swipe 32, nav 33, floating action 35, search 45, overlay 50, popover and question 60, toast 65, skip link 100.
 
 ### Rohit's standing rules
 

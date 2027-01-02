@@ -36,6 +36,7 @@ import {
   masterRegisterPageQuery,
 } from "@/lib/master-register-queries";
 import { useMasters } from "@/store/masters";
+import { blockUnsavedTabs } from "@/ui/lib/save-guard";
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { useAccess, useIsManager } from "@/ui/hooks/use-access";
@@ -463,6 +464,12 @@ export function MastersPage() {
   };
   const deleteRecord = useCallback(
     (record: MasterRecord, closeAfter = false) => {
+      // Deleting the firm in use moves every tab to another one.
+      if (
+        record.id === useMasters.getState().activeCompanyId &&
+        blockUnsavedTabs()
+      )
+        return;
       void confirm({
         title: "Move to Recycle bin?",
         confirmLabel: "Delete",

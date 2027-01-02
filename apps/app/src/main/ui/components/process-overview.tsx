@@ -10,6 +10,7 @@ import { Link } from "react-router-dom";
 import { Factory } from "lucide-react";
 import { fmtInt } from "@kataria-syntex/shared/format";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
+import { useLanePlace, useLaneReturn } from "@/ui/hooks/use-lane-return";
 import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import {
   boardColumnQty,
@@ -250,11 +251,13 @@ const BoardCard = memo(function BoardCard({
 function HomeColumn({
   lane,
   windowKey,
+  takePlace,
   selectedIds,
   board,
 }: {
   lane: HomeLaneData;
   windowKey: string;
+  takePlace: ReturnType<typeof useLaneReturn>;
   selectedIds: ReadonlySet<string>;
   board: BoardProps;
 }) {
@@ -267,6 +270,13 @@ function HomeColumn({
     windowKey,
     list: homeLaneKey(lane.id),
   });
+  useLanePlace(
+    listRef,
+    lane.id,
+    windowKey,
+    shown && rows.length > 0,
+    takePlace,
+  );
   useEffect(() => {
     if (shown) rememberLoadedRows(homeLaneKey(lane.id), rows.length);
   }, [lane.id, shown, rows.length]);
@@ -403,6 +413,7 @@ export function ProcessOverview({
     ],
   );
 
+  const takePlace = useLaneReturn(activeLane);
   const anyLoading = lanes.some((lane) => lane.loading);
   const anyError = lanes.some((lane) => Boolean(lane.error));
   const totalCount = lanes.reduce((sum, lane) => sum + lane.count, 0);
@@ -463,6 +474,7 @@ export function ProcessOverview({
               <HomeColumn
                 lane={lane}
                 windowKey={`${lane.id}:${criteriaKey}`}
+                takePlace={takePlace}
                 selectedIds={selectedIds}
                 board={board}
               />

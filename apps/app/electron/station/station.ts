@@ -115,8 +115,11 @@ const jobs = new StationJobs<MadePdf>({
     const printer = (await lookAtPrinters(Infinity)).find(
       ({ name }) => name === job.printer,
     );
-    if (!printer || !printerTakes(printer, job.document, job.options))
+    if (!printer || !printerTakes(printer, job.document, job.options)) {
+      // "Choose again" must not offer the same printer once more.
+      followQuietly();
       throw new JobFailure("printer_missing");
+    }
     try {
       await printPdfSilently(file, printOptionsFor(job, printer));
     } catch {
@@ -212,10 +215,10 @@ async function lookAtPrinters(maxAge: number): Promise<StationPrinter[]> {
 
 /** Opens or closes the line to match the switch and the printers. */
 async function follow(maxAge = FACTS_AGE_MS): Promise<StationStatus> {
-  const [{ id, on, name }] = await Promise.all([
-    readStationSettings(),
-    lookAtPrinters(maxAge),
-  ]);
+  await lookAtPrinters(maxAge);
+  // Read last: the printers can take half a minute, and the switch may have
+  // been turned in between.
+  const { id, on, name } = await readStationSettings();
   const hasPrinter = printers.length > 0;
   if (on && hasPrinter) {
     line.start();

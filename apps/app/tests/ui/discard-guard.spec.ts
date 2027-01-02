@@ -77,3 +77,24 @@ test("browser Back over an open picker asks before the form closes", async ({
   await question.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(name).toHaveValue("Half typed");
 });
+
+test("the question stands over an open calendar, so it can be answered", async ({
+  page,
+}) => {
+  await page.goto("/challans");
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const form = page.locator('[data-work-page="challan-form"]');
+  await form.getByLabel("Remarks", { exact: true }).fill("Half typed");
+  await form.getByRole("button", { name: /^Choose challan date/ }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Choose challan date" }),
+  ).toBeVisible();
+  await page.goBack();
+  await page
+    .getByRole("alertdialog", { name: "Discard unsaved changes?" })
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  await expect(form.getByLabel("Remarks", { exact: true })).toHaveValue(
+    "Half typed",
+  );
+});

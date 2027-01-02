@@ -267,6 +267,7 @@ const finishingColumns = {
   orderNo: orders.orderNo,
   status: orders.status,
   statusReason: orders.statusReason,
+  finishedBy: orders.finishedBy,
 };
 type FinishingRow = Pick<
   typeof orders.$inferSelect,
@@ -280,34 +281,37 @@ async function setFinished(
   challanId: string | null,
   now: string,
 ): Promise<HistoryRecord[]> {
-  if (!rows.length) return [];
   const status = challanId ? "completed" : "open";
-  await tx
-    .update(orders)
-    .set({
-      status,
-      statusReason: null,
-      finishedBy: challanId,
-      statusChangedAt: now,
-      revision: sql`${orders.revision} + 1`,
-      updatedAt: now,
-    })
-    .where(
-      inArray(
-        orders.id,
-        rows.map((row) => row.id),
-      ),
-    );
-  return rows.flatMap((row) =>
-    row.status === status
-      ? []
-      : [
-          orderHistory(
-            "edited",
-            { id: row.id, orderNo: row.orderNo, companyId },
-            orderStatusChanges(row, { status, statusReason: null }),
-          ),
-        ],
+  const update = (changed: readonly FinishingRow[], set: object) =>
+    changed.length
+      ? tx
+          .update(orders)
+          .set({
+            ...set,
+            finishedBy: challanId,
+            revision: sql`${orders.revision} + 1`,
+            updatedAt: now,
+          })
+          .where(
+            inArray(
+              orders.id,
+              changed.map((row) => row.id),
+            ),
+          )
+      : undefined;
+  const moved = rows.filter((row) => row.status !== status);
+  await update(moved, { status, statusReason: null, statusChangedAt: now });
+  // An order already completed keeps the day and the reason someone gave it.
+  await update(
+    rows.filter((row) => row.status === status && row.finishedBy !== challanId),
+    {},
+  );
+  return moved.map((row) =>
+    orderHistory(
+      "edited",
+      { id: row.id, orderNo: row.orderNo, companyId },
+      orderStatusChanges(row, { status, statusReason: null }),
+    ),
   );
 }
 

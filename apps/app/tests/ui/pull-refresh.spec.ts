@@ -1,4 +1,5 @@
 import type { CDPSession, Page } from "@playwright/test";
+import { NO_ACCESS } from "@kataria-syntex/shared/access";
 import { expect, test } from "./fixtures/app";
 
 /** A real record, never the card of a loading frame. */
@@ -197,4 +198,52 @@ for (const { path, read } of [
         element.scrollTop = 40;
       });
     expect(await top()).toBe(before);
+  });
+
+for (const [path, read] of [
+  ["/color-recipes", /\/api\/color-recipes$/],
+  ["/users", /\/api\/users$/],
+  ["/recycle-bin", /\/api\/recycle-bin(\?|$)/],
+  ["/logs", /\/api\/history(\?|$)/],
+] as const)
+  test(`a failed refresh of ${path} says so and keeps the rows`, async ({
+    page,
+    isMobile,
+    sampleApi,
+  }) => {
+    test.skip(!isMobile, "A phone gesture");
+    const send = (to: string, method: string, body?: unknown) =>
+      sampleApi.request(to, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    await send("/api/users", "POST", {
+      name: "Ravi Kumar",
+      phone: "+919876543210",
+      email: null,
+      role: "admin",
+      access: NO_ACCESS,
+    });
+    const tare = await (await send("/api/masters/tare_item", "GET")).json();
+    await send(`/api/masters/tare_item/${tare.records[0].id}`, "DELETE");
+    await page.goto(path);
+    const row = page
+      .locator(
+        ".color-recipe-tile:visible, .receipt-card:not(.register-loading-card):visible, .history-entry:visible",
+      )
+      .first();
+    await expect(row).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const cdp = await page.context().newCDPSession(page);
+    await page.route(read, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "internal_server_error" }),
+      }),
+    );
+    await pull(cdp, 150);
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(row).toBeVisible();
   });

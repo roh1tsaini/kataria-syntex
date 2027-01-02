@@ -318,6 +318,7 @@ export function ReturnSheet(props: {
         rejectedKg: parseOptionalKg(draft.rejectedKg) ?? 0,
         note: draft.note.trim(),
         rest: shortage ? draft.rest : ("pending" as const),
+        lotUpdatedAt: activeLot.updatedAt,
       };
       if (editingId) {
         await updateJobWorkReturn(companyId, editingId, values);

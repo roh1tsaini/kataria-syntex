@@ -46,9 +46,11 @@ function AlertDialogOverlay({
       data-slot="alert-dialog-overlay"
       // A confirmation opened over a form dialog is nested, and Base UI drops
       // a nested backdrop by default. Keep it so the dialog behind dims too.
+      // It stands on the popover layer: a calendar or list left open under the
+      // question would otherwise cover its buttons.
       forceRender
       className={cn(
-        "fixed inset-0 isolate z-(--z-overlay) bg-(--overlay-scrim)",
+        "fixed inset-0 isolate z-(--z-popover) bg-(--overlay-scrim)",
         className,
       )}
       {...props}
@@ -94,7 +96,7 @@ function AlertDialogContent({
         data-slot="alert-dialog-content"
         {...sheetSurface(sheetMotion)}
         className={cn(
-          "ui-dialog ui-alert-dialog group/alert-dialog-content fixed z-(--z-overlay) grid gap-(--overlay-padding) overflow-x-hidden overflow-y-auto overscroll-contain rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "ui-dialog ui-alert-dialog group/alert-dialog-content fixed z-(--z-popover) grid gap-(--overlay-padding) overflow-x-hidden overflow-y-auto overscroll-contain rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           className,
         )}
         {...props}

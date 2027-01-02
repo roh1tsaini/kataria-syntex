@@ -47,12 +47,15 @@ export function WorkLayerStack({
   const opener = useRef<HTMLElement | null>(null);
   const depth = layers.length;
   const last = useRef(0);
+  /** The three dots last used here: their menu is gone before a page opens. */
+  const menu = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    if (depth > 0 && last.current === 0)
-      opener.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
+    if (depth === 0 || last.current > 0) return;
+    const active = document.activeElement;
+    opener.current =
+      active instanceof HTMLElement && rootRef.current?.contains(active)
+        ? active
+        : menu.current;
   }, [depth]);
   useEffect(() => {
     const before = last.current;
@@ -72,6 +75,13 @@ export function WorkLayerStack({
     <>
       <div
         ref={rootRef}
+        onFocusCapture={(event) => {
+          // An open menu stands outside the page, but React tells of it here.
+          if (!event.currentTarget.contains(event.target)) return;
+          menu.current = event.target.matches(".dots-button")
+            ? event.target
+            : null;
+        }}
         hidden={covering >= 0}
         inert={depth > 0}
         aria-hidden={depth > 0 ? "true" : undefined}

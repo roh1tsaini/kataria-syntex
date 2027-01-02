@@ -6,6 +6,7 @@ import type {
   JobWorkWorkerSummary,
 } from "@kataria-syntex/shared/job-work-flow";
 import { roundKg } from "@kataria-syntex/shared/weight";
+import { RegisterError } from "./operation-register-rules";
 
 /** Lot numbers are the same whatever their case or outer spaces. */
 export const lotKey = (lotNo: string) => lotNo.trim().toLowerCase();
@@ -31,6 +32,54 @@ export const returnFields = (
   rejectedKg: input.rejectedKg ?? 0,
   note: input.note ?? "",
 });
+
+type AssignedFields = {
+  colorId: string | null;
+  allocations: readonly { orderId: string; cones: number | null }[];
+};
+
+/** Whether a lot already has the color and orders a form is saving. */
+export const sameAssignment = (
+  now: AssignedFields,
+  input: Partial<AssignedFields>,
+) =>
+  (input.colorId === undefined || input.colorId === now.colorId) &&
+  (input.allocations === undefined ||
+    (input.allocations.length === now.allocations.length &&
+      input.allocations.every(
+        ({ orderId, cones }, index) =>
+          now.allocations[index]?.orderId === orderId &&
+          now.allocations[index].cones === cones,
+      )));
+
+/** Whether a return already holds what a form is saving. */
+export const sameReturn = (
+  now: ReturnType<typeof returnFields>,
+  fields: ReturnType<typeof returnFields>,
+) =>
+  now.date === fields.date &&
+  now.cones === fields.cones &&
+  now.kg === fields.kg &&
+  now.rejectedCones === fields.rejectedCones &&
+  now.rejectedKg === fields.rejectedKg &&
+  now.note === fields.note;
+
+/**
+ * Refuses a form filled from a lot someone else has changed since. A save that
+ * is already there is the same one again after a lost answer.
+ */
+export function assertLotSeen(
+  lot: { updatedAt: string },
+  lotUpdatedAt: string | undefined,
+  alreadySaved = false,
+): void {
+  if (
+    lotUpdatedAt !== undefined &&
+    lotUpdatedAt !== lot.updatedAt &&
+    !alreadySaved
+  )
+    throw new RegisterError("operation_revision_changed", 409);
+}
 
 /** The cone counts a box had most often, up to 8. */
 export function usualCones(

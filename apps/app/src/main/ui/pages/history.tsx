@@ -336,6 +336,13 @@ export function HistoryPage() {
             }
           />
         </RegisterToolbar>
+        {history.isRefetchError && loaded && (
+          <LoadErrorNotice
+            message={friendlyError(history.error)}
+            busy={history.isRefetching}
+            onRetry={() => void history.refetch()}
+          />
+        )}
         <RegisterCard>
           {failed ? (
             <div className="m-3 md:m-4">

@@ -372,6 +372,13 @@ export function UsersPage() {
               actions={wide ? addAction : undefined}
               noun={USER_NOUN}
             />
+            {query.isError && query.data && (
+              <LoadErrorNotice
+                message={friendlyError(query.error)}
+                busy={query.isFetching}
+                onRetry={() => void query.refetch()}
+              />
+            )}
             <RegisterCard>
               {query.isError && !query.data ? (
                 <div className="m-3 md:m-4">

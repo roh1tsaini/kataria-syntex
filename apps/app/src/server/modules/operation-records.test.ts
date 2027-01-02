@@ -122,6 +122,44 @@ describe("saving a challan", () => {
     expect(row("orders", first).delivered_cones).toBe(15);
   });
 
+  test("an edit keeps the reason written on an order the challan finished", async () => {
+    const { db, auth, order, row, challanInput, deliver } = testFirm();
+    const first = (await order())[0]?.id ?? "";
+    const input = (
+      fields: Record<string, unknown>,
+      more: Record<string, unknown>,
+    ) =>
+      challanInput([{ orderId: first }], fields, {
+        finishOrderIds: [first],
+        ...more,
+      });
+    const { id } = await deliver(input({}, {}));
+    const edit = (remarks: string, revision: number) =>
+      saveChallan(db, auth, input({ remarks }, { revision }), id, reference());
+    const finished = row("orders", first);
+    await edit("Gate 2", 1);
+    expect(row("orders", first)).toMatchObject({
+      revision: finished.revision,
+      status_changed_at: finished.status_changed_at,
+    });
+
+    // The app writes a reason by opening the order and completing it again.
+    const change = (status: "open" | "completed", reason: string | null) =>
+      changeOrderStatus(db, auth, "firm", first, {
+        status,
+        reason,
+        revision: Number(row("orders", first).revision),
+      });
+    await change("open", null);
+    await change("completed", "Five cones short");
+    await edit("Gate 3", 2);
+    expect(row("orders", first)).toMatchObject({
+      status: "completed",
+      status_reason: "Five cones short",
+      finished_by: id,
+    });
+  });
+
   test("can be edited after its order or lot was deleted, cancelled or given to another party", async () => {
     const { db, auth, order, lot, send, row, challanInput, deliver } =
       testFirm();

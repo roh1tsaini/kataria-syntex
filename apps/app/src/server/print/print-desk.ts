@@ -24,6 +24,8 @@ const MESSAGES_PER_MINUTE = 120;
 export class PrintDesk extends DurableObject<Env> {
   readonly #desk: Desk;
   readonly #counts = new WeakMap<WebSocket, { since: number; count: number }>();
+  /** The desk tells lines apart by identity, so a socket keeps one. */
+  readonly #lines = new WeakMap<WebSocket, DeskLine>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -128,9 +130,11 @@ export class PrintDesk extends DurableObject<Env> {
   }
 
   #line(socket: WebSocket): DeskLine {
+    const known = this.#lines.get(socket);
+    if (known) return known;
     const note = socket.deserializeAttachment() as LineNote;
     const { userId, deviceId, sessionId } = note;
-    return {
+    const line: DeskLine = {
       owner: { userId, deviceId, sessionId },
       station: () => note.station,
       setStation: (station) => {
@@ -157,5 +161,7 @@ export class PrintDesk extends DurableObject<Env> {
         }
       },
     };
+    this.#lines.set(socket, line);
+    return line;
   }
 }

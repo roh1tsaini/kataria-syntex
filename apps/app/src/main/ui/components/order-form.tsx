@@ -56,6 +56,7 @@ import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useEntryMasters } from "@/ui/hooks/use-entry-masters";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useOpenedRecord } from "@/ui/hooks/use-opened-record";
 import { usePartyAddress } from "@/ui/hooks/use-party-address";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { todayIso } from "@/ui/lib/date-iso";
@@ -504,19 +505,19 @@ export function OrderForm({
   order: OrderRecord | null;
   onReloaded?: (order: OrderRecord) => void;
 }) {
-  const [{ latest, reloads }, setLatest] = useState({
-    latest: order,
-    reloads: 0,
-  });
-  if (!latest) return <NewOrderForm {...props} />;
+  const { opened, setTouched } = useOpenedRecord(order);
+  const [reloads, setReloads] = useState(0);
+  if (!opened) return <NewOrderForm {...props} />;
   return (
     <EditOrderForm
-      // A reloaded order starts the form again from what is saved now.
-      key={reloads}
+      key={`${opened.revision}:${reloads}`}
       {...props}
-      order={latest}
+      order={opened}
+      onTouched={setTouched}
       onReloaded={(reloaded) => {
-        setLatest({ latest: reloaded, reloads: reloads + 1 });
+        // What was typed is given up, so the form starts from the newer one.
+        setTouched(false);
+        setReloads((count) => count + 1);
         onReloaded?.(reloaded);
       }}
     />
@@ -647,14 +648,18 @@ function EditOrderForm({
   onBack,
   onSaved,
   onReloaded,
+  onTouched,
 }: FormProps & {
   order: OrderRecord;
+  onTouched: (touched: boolean) => void;
   onReloaded: (order: OrderRecord) => void;
 }) {
   const draft = useOrderDraft(order);
   const [changedElsewhere, setChangedElsewhere] = useState(false);
   const [busy, setBusy] = useState(false);
   usePendingSaveGuard(busy);
+  const touched = draft.dirty || busy;
+  useEffect(() => onTouched(touched), [onTouched, touched]);
 
   function submit() {
     if (busy || changedElsewhere) return;

@@ -921,7 +921,7 @@ test.describe("notification stack", () => {
     await expect(search).toBeFocused();
   });
 
-  test("clearing account data removes every notice and ignores pending results", async ({
+  test("the account leaving removes every notice and ignores pending results", async ({
     page,
   }) => {
     await openApp(page);
@@ -948,6 +948,7 @@ test.describe("notification stack", () => {
         url
       )) as typeof import("./fixtures/account-caches");
       module.invalidateDataCaches();
+      module.useAuth.setState({ status: "guest", user: null });
     });
     await expect(page.locator(".toast-slot")).toHaveCount(0);
     await expect(page.locator("[data-toast-live=polite]")).toHaveText("");

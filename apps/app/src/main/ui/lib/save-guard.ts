@@ -150,6 +150,15 @@ function onPopState(event: PopStateEvent) {
     return;
   }
   const { owner, trap } = picked;
+  // Forward to Settings beside work tabs opens it over the form, which stays.
+  if (
+    window.location.pathname === "/settings" &&
+    new URL(trap.location.href).pathname !== "/settings" &&
+    document.documentElement.hasAttribute("data-tabbed")
+  ) {
+    refreshDiscardLocations();
+    return;
+  }
   // Returning through an identical URL entry (for example after opening and
   // closing a wide Settings overlay) does not leave the form, so it must not
   // ask to discard the draft the person still has.
@@ -294,11 +303,14 @@ export function blockWorkNavigation(options?: {
     toastError(OPEN_WORK_PAGE_BLOCK_COPY);
     return true;
   }
-  if (anyTabHasUnsavedWork()) {
-    toastError(UNSAVED_TAB_BLOCK_COPY);
-    return true;
-  }
-  return false;
+  return blockUnsavedTabs();
+}
+
+/** Refuses what would reset every tab while one of them has unsaved work. */
+export function blockUnsavedTabs() {
+  if (!anyTabHasUnsavedWork()) return false;
+  toastError(UNSAVED_TAB_BLOCK_COPY);
+  return true;
 }
 
 /**

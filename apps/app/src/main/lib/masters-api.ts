@@ -8,6 +8,13 @@ function listMasterRecords(kind: MasterKind, signal?: AbortSignal) {
   return api<{ records: MasterRecord[] }>(`/masters/${kind}`, { signal });
 }
 
+/** One record as it is saved now. */
+export function readMasterRecord(kind: MasterKind, id: string) {
+  return api<{ record: MasterRecord }>(
+    `/masters/${kind}/${encodeURIComponent(id)}`,
+  );
+}
+
 export function saveMasterRecord(input: MasterInput, id?: string) {
   return api<{ record: MasterRecord }>(
     `/masters/${input.kind}${id ? `/${encodeURIComponent(id)}` : ""}`,

@@ -10,6 +10,7 @@ import {
 import {
   colorRecipesKey,
   createColorRecipe,
+  readColorRecipe,
   updateColorRecipe,
 } from "@/lib/color-recipes-api";
 import { lazyRoute } from "@/lib/lazy-route";
@@ -19,6 +20,7 @@ import { warmLater } from "@/lib/warm-code";
 import { useMasters } from "@/store/masters";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { rebaseDraft, useSettingsDraft } from "@/ui/hooks/use-settings-draft";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
@@ -46,6 +48,30 @@ const preloadScanner = () => {
   void YarnColorScannerDialog.preload().catch(() => {});
 };
 
+type Draft = {
+  qualityId: string | null;
+  colorId: string | null;
+  note: string;
+  swatchHex: string | null;
+};
+const BLANK: Draft = {
+  qualityId: null,
+  colorId: null,
+  note: "",
+  swatchHex: null,
+};
+const inputOf = ({
+  qualityId,
+  colorId,
+  note,
+  swatchHex,
+}: ColorRecipeRecord): ColorRecipeInput => ({
+  qualityId,
+  colorId,
+  note,
+  swatchHex,
+});
+
 type RecipeFieldErrors = { qualityId?: string; colorId?: string };
 
 /**
@@ -64,16 +90,6 @@ export function ColorRecipeFormPage({
   onBack: () => void;
   onSaved: (item: ColorRecipeRecord, editing: boolean) => void;
 }) {
-  const [qualityId, setQualityId] = useState<string | null>(
-    record?.qualityId ?? null,
-  );
-  const [colorId, setColorId] = useState<string | null>(
-    record?.colorId ?? null,
-  );
-  const [note, setNote] = useState(record?.note ?? "");
-  const [swatchHex, setSwatchHex] = useState<string | null>(
-    record?.swatchHex ?? null,
-  );
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scannerRetry, setScannerRetry] = useState(0);
   const scanSupported = useCameraScanSupported();
@@ -85,19 +101,27 @@ export function ColorRecipeFormPage({
   const formId = useId();
   const noteId = useId();
   const swatchLabelId = useId();
-  const typed = JSON.stringify([qualityId, colorId, note, swatchHex]);
-  const [baseline] = useState(typed);
   const saveMutation = useMutation({
     mutationKey: [...colorRecipesKey(account), "save"],
-    mutationFn: (input: ColorRecipeInput) =>
-      record === null
-        ? createColorRecipe(input)
-        : updateColorRecipe(record.id, input),
+    mutationFn: async (input: ColorRecipeInput) => {
+      if (record === null) return createColorRecipe(input);
+      // Someone else may have saved this recipe since the form was filled.
+      const latest = await readColorRecipe(record.id);
+      return updateColorRecipe(
+        record.id,
+        latest ? rebaseDraft(inputOf(record), input, inputOf(latest)) : input,
+      );
+    },
   });
   const saving = saveMutation.isPending;
+  const { draft, dirty, change } = useSettingsDraft<Draft>(
+    record ? inputOf(record) : BLANK,
+    saving,
+  );
+  const { qualityId, colorId, note, swatchHex } = draft;
   usePendingSaveGuard(saving);
   useEnterToNext(formRef);
-  const { requestBack, dialog } = useDiscardGuard(typed !== baseline, onBack);
+  const { requestBack, dialog } = useDiscardGuard(dirty, onBack);
   const title = record ? "Edit recipe" : "Add recipe";
 
   const qualities = useMasters((state) => state.qualities);
@@ -215,7 +239,7 @@ export function ColorRecipeFormPage({
               placeholder="Choose denier"
               error={fieldErrors.qualityId}
               onChange={(next) => {
-                setQualityId(next);
+                change({ qualityId: next });
                 clearError("qualityId");
               }}
             />
@@ -227,7 +251,7 @@ export function ColorRecipeFormPage({
               placeholder="Choose color"
               error={fieldErrors.colorId}
               onChange={(next) => {
-                setColorId(next);
+                change({ colorId: next });
                 clearError("colorId");
               }}
             />
@@ -271,7 +295,7 @@ export function ColorRecipeFormPage({
                         type="button"
                         variant="outline"
                         disabled={saving}
-                        onClick={() => setSwatchHex(null)}
+                        onClick={() => change({ swatchHex: null })}
                       >
                         Remove
                       </Button>
@@ -287,7 +311,7 @@ export function ColorRecipeFormPage({
                 rows={3}
                 maxLength={1000}
                 value={note}
-                onChange={(event) => setNote(event.target.value)}
+                onChange={(event) => change({ note: event.target.value })}
               />
             </Field>
           </fieldset>
@@ -313,7 +337,7 @@ export function ColorRecipeFormPage({
               onOpenChange={setScannerOpen}
               finalFocus={() => scanButtonRef.current ?? false}
               onUseColor={(hex) => {
-                setSwatchHex(hex);
+                change({ swatchHex: hex });
                 setScannerOpen(false);
               }}
             />

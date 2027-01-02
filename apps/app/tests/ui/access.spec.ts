@@ -304,3 +304,34 @@ test("an access change leaves the person in the firm they work in", async ({
   if (isMobile) await menuButton.click();
   await expect(firm).toContainText("Second test company");
 });
+
+test("a save refused by an access change says so", async ({ page, sample }) => {
+  const access = {
+    orders: "edit",
+    job_work: "edit",
+    challans: "edit",
+    color_recipes: "edit",
+    masters: "edit",
+    delete: true,
+  } as const;
+  Object.assign(sample.data.user, { role: "staff", access });
+  await page.goto("/masters?list=party&task=new");
+  const form = page.locator('[data-work-page="master-form"]');
+  await form.getByLabel("Name", { exact: true }).fill("Half typed");
+  // Taken away just as the save arrives: a background check must not see it
+  // before the button is pressed.
+  await page.route(/\/api\/masters\/party$/, async (route) => {
+    if (route.request().method() === "POST") {
+      sample.data.user.access = { ...access, masters: "view" };
+      sample.data.user.authVersion += 1;
+    }
+    await route.fallback();
+  });
+  await page.getByRole("button", { name: "Add party", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(
+    page.locator(".toast-slot", {
+      hasText: "You do not have access to do this",
+    }),
+  ).toBeVisible();
+});

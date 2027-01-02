@@ -1,7 +1,9 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { HostPdf } from "@kataria-syntex/app-core/adapter";
+import { core, type HostPdf } from "@kataria-syntex/app-core/adapter";
 
 const androidCalls: { name: string; options: unknown }[] = [];
+/** How often the keystore refuses before it answers. */
+let keystoreFailures = 0;
 void mock.module("@capacitor/core", () => ({
   registerPlugin: () => ({
     printPdf: async (options: unknown) => {
@@ -10,10 +12,14 @@ void mock.module("@capacitor/core", () => ({
     sharePdf: async (options: unknown) => {
       androidCalls.push({ name: "share", options });
     },
+    readToken: async () => {
+      if (keystoreFailures-- > 0) throw new Error("secure_store_unavailable");
+      return { token: "kept" };
+    },
   }),
 }));
 
-const { pdfShareTargets } = await import("./platform");
+const { configureWebCore, pdfShareTargets } = await import("./platform");
 const { pdfBase64, printPdfInHost, sharePdfInHost } =
   await import("./platform-pdf");
 
@@ -269,6 +275,24 @@ describe("installed apps", () => {
         options: { data, title: file.title, fileName: file.fileName },
       },
     ]);
+  });
+
+  test("an Android keystore that is busy for a moment does not send a request signed out", async () => {
+    environment("android");
+    Reflect.set(document, "documentElement", { dataset: {} });
+    const savedApi = process.env.VITE_API_URL;
+    process.env.VITE_API_URL = "https://app.test";
+    try {
+      configureWebCore("2.58");
+    } finally {
+      if (savedApi === undefined) delete process.env.VITE_API_URL;
+      else process.env.VITE_API_URL = savedApi;
+    }
+    keystoreFailures = 2;
+    expect(await core().requestHeaders?.()).toMatchObject({
+      "X-Platform": "android",
+      Authorization: "Bearer kept",
+    });
   });
 
   test("base64 holds for files longer than one piece", () => {

@@ -109,10 +109,13 @@ import {
   returnChanges,
 } from "./job-work-history";
 import {
+  assertLotSeen,
   conesByLot,
   lotKey,
   rejectItem,
   returnFields,
+  sameAssignment,
+  sameReturn,
   summarizeWorkers,
   usualCones,
 } from "./job-work-rules";
@@ -261,12 +264,7 @@ async function presentLots(
       lotReturns,
       redyedFromCones,
     );
-    const {
-      companyId: _company,
-      updatedAt: _at,
-      deletedAt: _bin,
-      ...own
-    } = lot;
+    const { companyId: _company, deletedAt: _bin, ...own } = lot;
     return {
       ...own,
       isRedye: lot.isRedye !== 0,
@@ -1271,6 +1269,7 @@ export async function createJobWorkReturn(
       const lot = await lockLot(tx, companyId, lotId);
       // Someone else returned it meanwhile; a second count would double it.
       if (lot.closedAt) throw new RegisterError("operation_revision_changed");
+      assertLotSeen(lot, input.lotUpdatedAt);
       const set = computeReturnOutcome(
         lot,
         await lotReturns(tx, lotId),
@@ -1319,6 +1318,7 @@ export async function updateJobWorkReturn(
   const result = await changeLot(db, auth, companyId, async (tx, now) => {
     const before = await lockReturn(tx, companyId, returnId);
     const lot = await lockLot(tx, companyId, before.lotId);
+    assertLotSeen(lot, input.lotUpdatedAt, sameReturn(before, fields));
     await tx
       .update(jobWorkReturns)
       .set(fields)
@@ -1486,6 +1486,13 @@ export function assignJobWorkLot(
       .for("update");
     if (!row) throw new RegisterError("not_found", 404);
     const before = jobWorkRecordSchema.parse(JSON.parse(row.data));
+    const allocations =
+      before.lots.find((item) => item.id === lotId)?.allocations ?? [];
+    assertLotSeen(
+      lot,
+      input.lotUpdatedAt,
+      sameAssignment({ colorId: lot.colorId, allocations }, input),
+    );
     const change: Partial<JobWorkLotRecord> = {};
     let leftOrderIds: string[] = [];
     if (input.colorId !== undefined) {

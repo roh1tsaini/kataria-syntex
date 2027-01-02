@@ -829,12 +829,34 @@ let androidTokenRead: Promise<string | null> | null = null;
 /** Counts writes, so a read that began before one cannot restore an old value. */
 let androidTokenVersion = 0;
 
+/** Waits between tries of a store that did not answer. */
+const TOKEN_RETRY_MS = [200, 500, 1_000];
+/** It failed every try, so later requests do not wait for it again. */
+let tokenStoreDown = false;
+
+/** A request sent without its token comes back as a dead session, which signs
+ *  the person out for good. So a short keystore failure is waited out first. */
+async function askSecureToken(): Promise<{ token: string | null }> {
+  const waits = tokenStoreDown ? [] : TOKEN_RETRY_MS;
+  for (const wait of waits) {
+    try {
+      return await (await secureToken()).plugin.readToken();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+  tokenStoreDown = true;
+  const answer = await (await secureToken()).plugin.readToken();
+  tokenStoreDown = false;
+  return answer;
+}
+
 /**
  * The Android session token, from the in-memory copy when there is one.
  *
- * A transient bridge or keystore failure is not cached as "signed out": it
+ * A bridge or keystore failure that lasts is not cached as "signed out": it
  * answers null for that one request and leaves the cache unset, so the next
- * request asks the store again and a recovered store signs the user back in.
+ * request asks the store again.
  */
 function readAndroidToken(): Promise<string | null> {
   if (androidToken !== undefined) return Promise.resolve(androidToken);
@@ -842,8 +864,7 @@ function readAndroidToken(): Promise<string | null> {
   const version = androidTokenVersion;
   const flight = (async () => {
     try {
-      const { plugin } = await secureToken();
-      const { token } = await plugin.readToken();
+      const { token } = await askSecureToken();
       const value = token || null;
       // A write landed while the bridge was still decrypting, so its value is
       // newer than this answer and this one must not undo it.
@@ -853,9 +874,8 @@ function readAndroidToken(): Promise<string | null> {
       return value;
     } catch {
       // A rejected read is never cached: `androidToken` stays unset, the
-      // flight slot clears below, and the next call asks the store again,
-      // so a transient keystore failure at boot cannot read as signed out
-      // for the whole run. A write that landed meanwhile still wins.
+      // flight slot clears below, and the next call asks the store again.
+      // A write that landed meanwhile still wins.
       if (version !== androidTokenVersion) return androidToken ?? null;
       return null;
     }

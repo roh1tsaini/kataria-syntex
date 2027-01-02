@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { challanDraftSaveSchema } from "@kataria-syntex/shared/challan";
+import { jobWorkBulkReturnSchema } from "@kataria-syntex/shared/job-work-flow";
 import { reference, testFirm } from "../db/firm-fixture";
 import { saveChallanDraft } from "./challan-drafts";
 import {
@@ -334,6 +335,63 @@ describe("returning", () => {
     expect(all("select * from job_work_returns")).toHaveLength(1);
   });
 
+  test("a count, a changed return or a lot's color never saves over a newer one", async () => {
+    const { db, auth, lot, send, order } = testFirm();
+    const [made] = await order({});
+    const id = (await send(lot(100))).lots[0]?.id ?? "";
+    const seen = async () =>
+      (
+        await listJobWorkLots(
+          db,
+          { company: "firm", state: "all", ids: [id], unassigned: false },
+          "s",
+        )
+      ).lots[0]?.updatedAt;
+    const changed = { code: "operation_revision_changed", status: 409 };
+    // The clock must move between two saves, as it does for two people.
+    const later = () => Bun.sleep(2);
+
+    const before = await seen();
+    await later();
+    const count = (cones: number) =>
+      createJobWorkReturn(
+        db,
+        auth,
+        "firm",
+        id,
+        { ...back(cones), lotUpdatedAt: before },
+        reference(),
+      );
+    const { return: first } = await count(60);
+    await expect(count(60)).rejects.toMatchObject(changed);
+
+    const opened = await seen();
+    await later();
+    const change = (cones: number) =>
+      updateJobWorkReturn(db, auth, "firm", first.id, {
+        ...back(cones),
+        lotUpdatedAt: opened,
+      });
+    await change(70);
+    await expect(change(80)).rejects.toMatchObject(changed);
+    // The same save again after a lost answer is not someone else's change.
+    expect((await change(70)).return.cones).toBe(70);
+
+    const shown = await seen();
+    await later();
+    const assign = (input: object) =>
+      assignJobWorkLot(db, auth, "firm", id, { ...input, lotUpdatedAt: shown });
+    const red = { colorId: "red", allocations: [] };
+    await assign(red);
+    await expect(
+      assign({
+        colorId: null,
+        allocations: [{ orderId: made?.id ?? "", cones: 100 }],
+      }),
+    ).rejects.toMatchObject(changed);
+    expect((await assign(red)).lot.colorId).toBe("red");
+  });
+
   test("correcting what was sent settles the missing cones again", async () => {
     const { db, auth, lot, send, row, jobWorkInput } = testFirm();
     const counted = async (...returns: ReturnType<typeof back>[]) => {
@@ -377,6 +435,19 @@ describe("returning", () => {
     ]);
     await createBulkJobWorkReturns(db, auth, "firm", input);
     expect(all("select * from job_work_returns")).toHaveLength(2);
+  });
+
+  test("a job worker's whole list comes back in one go", async () => {
+    const { db, auth, lot, send } = testFirm();
+    const lotIds: string[] = [];
+    for (let challan = 0; challan < 3; challan += 1) {
+      const { lots } = await send(...Array.from({ length: 40 }, () => lot(5)));
+      lotIds.push(...lots.map((item) => item.id));
+    }
+    const input = jobWorkBulkReturnSchema.parse({ lotIds, date: "2026-11-05" });
+    const saved = await createBulkJobWorkReturns(db, auth, "firm", input);
+    expect(saved.returnIds).toHaveLength(120);
+    expect(saved.lots.every((item) => item.closedAt)).toBe(true);
   });
 
   test("another firm's lot or return is never found", async () => {

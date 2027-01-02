@@ -21,11 +21,18 @@ const userKeys = {
     ["users", account, "devices", id] as const,
 };
 
+const listUsers = async (signal?: AbortSignal) =>
+  (await api<{ users: ManagedUser[] }>("/users", { signal })).users;
+
+/** One person as saved now, or undefined once this manager may not see them. */
+export async function readUser(id: string) {
+  return (await listUsers()).find((user) => user.id === id);
+}
+
 export function usersQuery(account: string | null) {
   return queryOptions({
     queryKey: userKeys.list(account),
-    queryFn: async ({ signal }) =>
-      (await api<{ users: ManagedUser[] }>("/users", { signal })).users,
+    queryFn: ({ signal }) => listUsers(signal),
     // Last seen and status move while the page is away. The short window lets
     // the read a hover started serve the page it opens.
     staleTime: 2_000,

@@ -13,6 +13,11 @@ function listColorRecipes(signal?: AbortSignal) {
   return api<{ items: ColorRecipeRecord[] }>("/color-recipes", { signal });
 }
 
+/** One recipe as it is saved now, or undefined once it is deleted. */
+export async function readColorRecipe(id: string) {
+  return (await listColorRecipes()).items.find((item) => item.id === id);
+}
+
 export function createColorRecipe(input: ColorRecipeInput) {
   return api<{ item: ColorRecipeRecord }>("/color-recipes", {
     method: "POST",

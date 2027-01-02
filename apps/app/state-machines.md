@@ -16,6 +16,7 @@ What can be in which state in `apps/app`, what moves it, and which lock keeps tw
 | People                                                  | The target; for a block or role change every active admin as well          |
 
 - A record also carries a `revision`. A save with an older one is refused, so nobody overwrites what they have not seen.
+- A lot carries no revision. A return, and a lot's color and orders, are saved with the `updatedAt` the form read, and refused when the lot changed since. The same order edit, return edit or color and orders sent again after a lost answer is accepted and changes nothing.
 
 ### Save receipts
 
@@ -117,7 +118,7 @@ stateDiagram-v2
   Cancelled --> Open : reopen
 ```
 
-- Asking for the status it already has answers `invalid_order_transition`. `finished_by` names the challan that completed it; a change by hand clears it. `status_changed_at` moves only with the status.
+- Asking for the status it already has answers `invalid_order_transition`. `finished_by` names the challan that completed it; a change by hand clears it. `status_changed_at` moves only with the status. Saving that challan again keeps the reason written on the order.
 - The progress columns are results of its lots and deliveries, worked out again in the same transaction by [order-progress.ts](src/server/modules/order-progress.ts), on a restore too.
 - Pending weight never stops a status change on the server; the screen asks first.
 

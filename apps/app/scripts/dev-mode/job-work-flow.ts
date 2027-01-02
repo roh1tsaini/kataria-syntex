@@ -63,10 +63,13 @@ import {
   registerWords,
 } from "../../src/server/lib/register-read.ts";
 import {
+  assertLotSeen,
   conesByLot,
   lotKey,
   rejectItem,
   returnFields,
+  sameAssignment,
+  sameReturn,
   summarizeWorkers,
   usualCones,
 } from "../../src/server/modules/job-work-rules.ts";
@@ -232,12 +235,7 @@ export function createDevJobWorkFlow(
       back,
       redyedFromCones,
     );
-    const {
-      companyId: _company,
-      updatedAt: _at,
-      deletedAt: _bin,
-      ...own
-    } = lot;
+    const { companyId: _company, deletedAt: _bin, ...own } = lot;
     const record = records.get(lot.recordId)?.record;
     return {
       ...own,
@@ -538,6 +536,7 @@ export function createDevJobWorkFlow(
     const lot = ownLot(companyId, lotId);
     // Someone else returned it meanwhile; a second count would double it.
     if (lot.closedAt) throw new RegisterError("operation_revision_changed");
+    assertLotSeen(lot, input.lotUpdatedAt);
     const now = new Date().toISOString();
     const fields = returnFields(input);
     const outcome = computeReturnOutcome(
@@ -638,12 +637,16 @@ export function createDevJobWorkFlow(
       } else if (
         nextSet.has(order.id) &&
         order.status !== "cancelled" &&
-        ordersApi.findOrder(order.id)
+        ordersApi.findOrder(order.id) &&
+        (order.status !== "completed" || order.finishedBy !== challanId)
       ) {
-        order.status = "completed";
-        order.statusReason = null;
+        // An order already completed keeps the day and the reason it was given.
+        if (order.status !== "completed") {
+          order.status = "completed";
+          order.statusReason = null;
+          order.statusChangedAt = now;
+        }
         order.finishedBy = challanId;
-        order.statusChangedAt = now;
         order.updatedAt = now;
         order.revision += 1;
       }
@@ -1049,7 +1052,9 @@ export function createDevJobWorkFlow(
     const company = c.req.query("company") ?? body.data.company;
     if (!company) return c.json({ error: "invalid_request" }, 400);
     const { saved, lot } = ownReturn(company, returnId.data);
-    Object.assign(saved, returnFields(body.data));
+    const fields = returnFields(body.data);
+    assertLotSeen(lot, body.data.lotUpdatedAt, sameReturn(saved, fields));
+    Object.assign(saved, fields);
     const now = new Date().toISOString();
     Object.assign(
       lot,
@@ -1106,6 +1111,7 @@ export function createDevJobWorkFlow(
     const company = c.req.query("company") ?? body.data.company;
     if (!company) return c.json({ error: "invalid_request" }, 400);
     const lot = ownLot(company, lotId.data);
+    assertLotSeen(lot, body.data.lotUpdatedAt, sameAssignment(lot, body.data));
     if (body.data.colorId !== undefined) {
       if (
         body.data.colorId !== null &&
