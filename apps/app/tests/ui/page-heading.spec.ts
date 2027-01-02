@@ -220,12 +220,16 @@ test("wide company and page controls remain visible while scrolling", async ({
   await expect(sidebarContent).toBeVisible();
   await expect(company).toBeVisible();
   await expect(company.locator(".company-switcher-label")).toBeVisible();
-  // The wordmark, the group headings and the row icons share one left line.
+  // The wordmark, the group headings and the row icons share one left line,
+  // once the sidebar has slid open.
   const left = async (selector: string) =>
     (await sidebar.locator(selector).first().boundingBox())?.x ?? -1;
-  const line = await left(".threads-wordmark");
-  expect(await left(".shell-section-label")).toBeCloseTo(line, 0);
-  expect(await left(".shell-nav-link svg")).toBeCloseTo(line, 0);
+  for (const selector of [".shell-section-label", ".shell-nav-link svg"])
+    await expect
+      .poll(async () =>
+        Math.abs((await left(selector)) - (await left(".threads-wordmark"))),
+      )
+      .toBeLessThan(0.5);
 });
 
 test("phone settings use the open section title and clear it on Back", async ({
