@@ -56,6 +56,21 @@ async function scrollPage(page: Page, top: number) {
   }, top);
 }
 
+/** The picture of a part once nothing in it fades any more. */
+async function settledPicture(
+  page: Page,
+  clip: { x: number; y: number; width: number; height: number },
+) {
+  let last = await page.screenshot({ clip });
+  for (let turn = 0; turn < 20; turn += 1) {
+    await page.waitForTimeout(50);
+    const next = await page.screenshot({ clip });
+    if (next.equals(last)) break;
+    last = next;
+  }
+  return last;
+}
+
 /** Where the pinned parts and the page stand, and what lies in the gaps. */
 function measure(page: Page) {
   return page.evaluate(() => {
@@ -170,11 +185,9 @@ for (const list of LISTS)
         width: moved.page.width,
         height: Math.floor(tools.bottom),
       };
-      const before = await page.screenshot({ clip: fixed });
+      const before = await settledPicture(page, fixed);
       await scrollPage(page, 333);
-      expect((await page.screenshot({ clip: fixed })).equals(before)).toBe(
-        true,
-      );
+      expect((await settledPicture(page, fixed)).equals(before)).toBe(true);
       return;
     }
 
@@ -217,9 +230,9 @@ for (const list of LISTS)
       width: Math.ceil(right - left + 2 * GAP),
       height: Math.floor(end - pinned.page.top),
     };
-    const before = await page.screenshot({ clip: still });
+    const before = await settledPicture(page, still);
     await scrollPage(page, 617);
-    const after = await page.screenshot({ clip: still });
+    const after = await settledPicture(page, still);
     if (!after.equals(before)) {
       await testInfo.attach("before", {
         body: before,
@@ -252,9 +265,9 @@ test("a table wider than its window keeps its heading row in place", async ({
     width: Math.ceil(card.width + 2 * GAP),
     height: Math.floor(head.bottom - pane.top),
   };
-  const before = await page.screenshot({ clip: still });
+  const before = await settledPicture(page, still);
   await scrollPage(page, 617);
-  expect((await page.screenshot({ clip: still })).equals(before)).toBe(true);
+  expect((await settledPicture(page, still)).equals(before)).toBe(true);
 });
 
 test("Home in one column keeps its chips and its controls in place", async ({

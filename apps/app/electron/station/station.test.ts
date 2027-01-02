@@ -75,6 +75,11 @@ beforeAll(async () => {
       getVersion: () => "2.58.0",
     },
     BrowserWindow: class {},
+    // A module keeps the names it was first made with, so those the WhatsApp
+    // test needs are here too, whichever file runs first.
+    Menu: {},
+    WebContentsView: class {},
+    clipboard: {},
     dialog: {},
     net: { isOnline: () => true },
     powerMonitor: { on() {} },
