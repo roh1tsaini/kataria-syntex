@@ -5,6 +5,7 @@ import type { ChallanRegisterRecord } from "@kataria-syntex/shared/challan";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { openWhatsAppTab } from "./open-whatsapp";
 import type { PdfFile } from "./pdf/pdf-file";
+import { appQueryClient } from "./query";
 
 /** A saved challan of any type, as the register and its view hold it. */
 export type PaperRecord = ChallanRegisterRecord;
@@ -37,6 +38,32 @@ export async function challanLabels(
 /** For `warmLater`: what draws a paper, ready before the first one opens. */
 export async function warmChallanPaper(): Promise<void> {
   await Promise.all([loadPrint(), import("./pdf/challan-pdf")]);
+}
+
+/** Calls `changed` when someone here saves what a paper prints besides its own
+ *  record: the terms, the firm or a party. Plain reads do not count. */
+export function onPaperSourcesEdited(
+  companyId: string,
+  changed: () => void,
+): () => void {
+  return appQueryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated") return;
+    const { action, query } = event;
+    if (
+      action.type !== "invalidate" &&
+      !(action.type === "success" && action.manual)
+    )
+      return;
+    const [dataset, , kind, register, part] = query.queryKey;
+    if (
+      (dataset === "master-list" && (kind === "company" || kind === "party")) ||
+      (dataset === "operations" &&
+        kind === companyId &&
+        register === "challan" &&
+        part === "types")
+    )
+      changed();
+  });
 }
 
 type Paper = PdfFile | (() => Promise<PdfFile>);

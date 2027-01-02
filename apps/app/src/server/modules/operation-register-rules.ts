@@ -74,9 +74,7 @@ export function buildChallanRecord(
   );
   return {
     ...fields,
-    financialYear:
-      previous?.financialYear ||
-      financialYearLabel(previous?.date ?? fields.date),
+    financialYear: financialYearLabel(fields.date),
     id,
     updatedAt: now,
     revision: (previous?.revision ?? 0) + 1,

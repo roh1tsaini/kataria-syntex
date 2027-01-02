@@ -406,3 +406,33 @@ test.describe("an empty challan is never a draft", () => {
     });
   });
 });
+
+test("changing the kind of challan asks before typed boxes are lost", async ({
+  page,
+  sampleApi,
+}) => {
+  await addChallanType(sampleApi, { name: "Gate pass", prefix: "GP" });
+  await page.goto("/challans?task=new");
+  const form = page.locator("[data-work-page]:visible").last();
+  const type = form.getByRole("combobox", { name: "Challan type" });
+  const choose = async (name: string) => {
+    await type.click();
+    await page.getByRole("option", { name, exact: true }).click();
+  };
+  const question = page.getByRole("alertdialog", {
+    name: "Change the challan type?",
+  });
+  await choose("Delivery Challan");
+  const cones = form.getByRole("textbox", { name: /cones/i }).first();
+  await cones.fill("12");
+  await choose("Gate pass");
+  await question.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(type).toContainText("Delivery Challan");
+  await expect(cones).toHaveValue("12");
+  await choose("Gate pass");
+  await question.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(type).toContainText("Gate pass");
+  await choose("Delivery Challan");
+  await expect(question).toHaveCount(0);
+  await expect(cones).toHaveValue("");
+});

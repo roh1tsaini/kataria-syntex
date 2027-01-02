@@ -203,6 +203,7 @@ function useHomeLane(
       // A next page that fails keeps the cards and says so at their end.
       error:
         error && !isFetchNextPageError ? friendlyError(error, failed) : null,
+      known: data !== undefined,
       onRetry: () => void refetch(),
       emptyText: empty,
       hasNextPage,
@@ -712,13 +713,21 @@ export function HomePage() {
       label="Board columns"
       value={activeLane}
       onChange={setActiveLane}
-      chips={lanes.map(({ id, title, loading, error, count }) => ({
+      chips={lanes.map(({ id, title, known, count }) => ({
         id,
         label: title,
-        count: loading || error ? undefined : count,
+        count: known ? count : undefined,
       }))}
     />
   ) : undefined;
+
+  const mastersNotice = masterError && (
+    <LoadErrorNotice
+      message={masterError}
+      busy={false}
+      onRetry={() => setTick((value) => value + 1)}
+    />
+  );
 
   // On a phone everything above the cards stays in place, the greeting too.
   const greetingPinned = phone && showBoard;
@@ -732,13 +741,7 @@ export function HomePage() {
         >
           <PageHeader title="Home" />
           {!greetingPinned && <HomeGreeting />}
-          {masterError && (
-            <LoadErrorNotice
-              message={masterError}
-              busy={false}
-              onRetry={() => setTick((value) => value + 1)}
-            />
-          )}
+          {!showBoard && mastersNotice}
           {noAccess ? (
             <RegisterCard>
               <Empty className="register-empty">
@@ -772,7 +775,7 @@ export function HomePage() {
                     ? allLoaded
                       ? totalCount
                       : undefined
-                    : !activeLaneData.loading && !activeLaneData.error
+                    : activeLaneData.known
                       ? activeLaneData.count
                       : undefined
                 }
@@ -834,6 +837,7 @@ export function HomePage() {
                   onChange={setColor}
                 />
               </RegisterToolbar>
+              {mastersNotice}
               <ProcessOverview
                 lanes={lanes}
                 activeLane={activeLane}

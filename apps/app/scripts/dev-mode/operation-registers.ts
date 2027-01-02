@@ -75,8 +75,16 @@ function compareField(
 
 type DevFlowHooks = {
   peekCounter: (company: string, series: string) => number;
-  takeCounter: (company: string, series: string) => number;
-  bumpCounterPast: (company: string, series: string, raw: string) => void;
+  fillNumbers: (
+    company: string,
+    series: string,
+    typed: readonly string[],
+  ) => { numbers: string[]; commit: () => void };
+  assertFinishable: (
+    company: string,
+    finishOrderIds: readonly string[],
+    finishedBefore: readonly string[],
+  ) => void;
   getLotNo: (company: string, lotId: string) => string | null;
   /** Every job work record of a firm, those in the Recycle bin included. */
   allRecords: (
@@ -753,11 +761,35 @@ export function devOperationRegisters(
           previous,
         });
         const flow = getFlow();
-        const autoLotByKey = new Map<string, string>();
-        const numberedRows = fields.rows.map((row) => {
+        // Blank lines that share a lot key share one new number.
+        const wanted: string[] = [];
+        const shared = new Map<string, number>();
+        const slots = fields.rows.map((row) => {
+          const typed = row.lotNo.trim();
+          const own =
+            !typed && row.lotId
+              ? flow?.getLotNo(fields.companyId, row.lotId)
+              : null;
+          if (own) return own;
+          const key = typed ? "" : (row.lotKey?.trim() ?? "");
+          const slot = shared.get(key) ?? wanted.push(typed) - 1;
+          if (key) shared.set(key, slot);
+          return slot;
+        });
+        const lotNos = flow?.fillNumbers(fields.companyId, LOT_COUNTER, wanted);
+        const boxNos = flow?.fillNumbers(
+          fields.companyId,
+          DC_BOX_COUNTER,
+          fields.rows.map((row) => row.boxNo),
+        );
+        const numberedRows = fields.rows.map((row, index) => {
           const orderId = row.orderId ?? null;
           const lotId = row.lotId ?? null;
-          if (orderId) {
+          // One deleted or changed since may stay where it already was.
+          const linked =
+            previous?.partyId === fields.partyId &&
+            previous.rows.some((old) => old.orderId === orderId);
+          if (orderId && !linked) {
             const order = findOrder(orderId);
             if (
               !order ||
@@ -767,35 +799,12 @@ export function devOperationRegisters(
               throw new RegisterError("invalid_request", 400);
             }
           }
-          let lotNo = row.lotNo.trim();
-          if (!lotNo) {
-            const linkedLotNo =
-              lotId && flow ? flow.getLotNo(fields.companyId, lotId) : null;
-            if (linkedLotNo) {
-              lotNo = linkedLotNo;
-            } else {
-              const lotKey = row.lotKey?.trim() || null;
-              const shared = lotKey ? autoLotByKey.get(lotKey) : undefined;
-              if (shared) {
-                lotNo = shared;
-              } else {
-                lotNo = flow
-                  ? String(flow.takeCounter(fields.companyId, LOT_COUNTER))
-                  : "";
-                if (lotKey && lotNo) autoLotByKey.set(lotKey, lotNo);
-              }
-            }
-          } else if (flow) {
-            flow.bumpCounterPast(fields.companyId, LOT_COUNTER, lotNo);
-          }
-          let boxNo = row.boxNo.trim();
-          if (!boxNo) {
-            boxNo = flow
-              ? String(flow.takeCounter(fields.companyId, DC_BOX_COUNTER))
-              : "";
-          } else if (flow) {
-            flow.bumpCounterPast(fields.companyId, DC_BOX_COUNTER, boxNo);
-          }
+          const slot = slots[index];
+          const lotNo =
+            typeof slot === "string"
+              ? slot
+              : (lotNos?.numbers[slot ?? -1] ?? "");
+          const boxNo = boxNos?.numbers[index] ?? "";
           return {
             ...row,
             boxNo,
@@ -816,6 +825,11 @@ export function devOperationRegisters(
           numbered,
         );
         if (fields.challanType === "delivery" && flow) {
+          flow.assertFinishable(
+            fields.companyId,
+            input.finishOrderIds ?? [],
+            previous?.finishOrderIds ?? [],
+          );
           flow.syncDeliveryChallan(
             fields.companyId,
             id,
@@ -826,6 +840,8 @@ export function devOperationRegisters(
           );
         }
         numbered.commit();
+        lotNos?.commit();
+        boxNos?.commit();
         change(record, null);
         if (draftId) drafts.delete(draftId);
         return { id };
@@ -889,6 +905,7 @@ export function devOperationRegisters(
     };
     assertCustomChallanStandalone(record);
     change(record, null);
+    getFlow()?.setDeliveryLinesDeleted(record.id, null);
     return c.json({ status: "restored" });
   });
 

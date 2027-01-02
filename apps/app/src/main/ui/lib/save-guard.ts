@@ -2,7 +2,7 @@
 
 import { toastError } from "@kataria-syntex/app-core/toast";
 
-import { hasVisibleWorkPage, isLiveElement } from "@/ui/lib/overlay-registry";
+import { hasVisibleWorkPage, isUncovered } from "@/ui/lib/overlay-registry";
 import {
   anyTabHasUnsavedWork,
   tabHasUnsavedWork,
@@ -89,7 +89,7 @@ function pickDiscardTrap(): { owner: object; trap: DiscardTrap } | null {
     if (
       picked &&
       element?.hasAttribute("data-work-page") &&
-      isLiveElement(element)
+      isUncovered(element)
     )
       return { owner: picked[0], trap: picked[1] };
   }
@@ -103,7 +103,7 @@ function pickDiscardTrap(): { owner: object; trap: DiscardTrap } | null {
         picked &&
         element &&
         !element.hasAttribute("data-work-page") &&
-        isLiveElement(element)
+        isUncovered(element)
       )
         return { owner: picked[0], trap: picked[1] };
     }

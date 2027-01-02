@@ -7,6 +7,7 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { masterListQuery } from "../../src/main/lib/masters-api";
 import { recordPdf } from "../../src/main/lib/operation-print";
 import { appQueryClient, registerAccountKey } from "../../src/main/lib/query";
+import { makeStationPdf } from "../../src/main/lib/station-print";
 import { testAdapter } from "./adapter";
 import { copyText, readPdf } from "./pdf-text";
 import {
@@ -333,6 +334,57 @@ describe("challan files", () => {
         .length;
     expect(await pages(false)).toBe(1);
     expect(await pages(true)).toBe(2);
+  });
+
+  test("another PC prints the terms as they are now, not as it last read them", async () => {
+    const saved = paper();
+    const types = (terms: string) => ({
+      types: [{ id: "delivery", name: "Delivery Challan", terms }],
+    });
+    appQueryClient.setQueryData(
+      ["operations", account, "c1", "challan", "types", "2026-08-08"],
+      types("Old terms"),
+    );
+    const answers: Record<string, unknown> = {
+      "/api/challans/ch1": { record: saved },
+      "/api/challans/types": types("New terms"),
+      "/api/masters/company": { records: [company] },
+      "/api/masters/party": { records: [party] },
+      "/api/masters/color": { records: [color] },
+    };
+    const before = globalThis.fetch;
+    const asked: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(String(input), "https://test.invalid");
+      asked.push(pathname);
+      return Response.json(answers[pathname] ?? {}, {
+        status: answers[pathname] ? 200 : 404,
+      });
+    }) as typeof fetch;
+    try {
+      const made = await makeStationPdf({
+        id: "00000000-0000-4000-8000-000000000001",
+        company: "c1",
+        kind: "challan",
+        record: "ch1",
+        document: "challan",
+        printer: "Laser",
+        options: {
+          copies: 1,
+          sheet: "a5",
+          pages: "",
+          twoSided: null,
+          color: null,
+        },
+      });
+      if (!("bytes" in made))
+        throw new Error(`${made.failure} after ${asked.join(", ")}`);
+      const text = copyText((await readPdf(made.bytes)).pages[0]);
+      expect(text).toContain("New terms");
+      expect(text).not.toContain("Old terms");
+    } finally {
+      globalThis.fetch = before;
+    }
   });
 
   test("a Job Work record without a challan has nothing to print", async () => {

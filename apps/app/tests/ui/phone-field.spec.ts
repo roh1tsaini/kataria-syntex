@@ -67,6 +67,26 @@ test("phone input starts at India, spaces the number and strips pasted prefixes"
   await expect(input).toHaveValue("98765 43210");
 });
 
+test("a number copied with unseen marks or brackets keeps its own country", async ({
+  page,
+}) => {
+  await guest(page);
+  await page.goto("/auth");
+  const input = page.getByLabel("Phone number", { exact: true });
+  await expect(input).toBeEditable();
+  for (const [pasted, country, number] of [
+    ["\u202a+44 7911 123456\u202c", "United Kingdom +44", "7911 123456"],
+    ["\u200e+91 98765 43210", "India +91", "98765 43210"],
+    ["(+971) 50 123 4567", "United Arab Emirates +971", "50 123 4567"],
+  ] as const) {
+    await input.fill(pasted);
+    await expect(
+      page.getByRole("button", { name: `Country, ${country}` }),
+    ).toBeVisible();
+    await expect(input).toHaveValue(number);
+  }
+});
+
 test("another country is found by name, shows its flag and spaces the number its way", async ({
   page,
 }) => {

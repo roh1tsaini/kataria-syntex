@@ -120,7 +120,7 @@ export function testTidb() {
         name: `c${index}`,
         type:
           typeof sample === "number"
-            ? Number.isInteger(sample)
+            ? rows.every((row) => Number.isInteger(row[index] ?? 0))
               ? "INT"
               : "DOUBLE"
             : "VARCHAR",

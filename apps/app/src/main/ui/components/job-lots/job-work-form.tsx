@@ -72,6 +72,7 @@ import { useDraftSave } from "@/ui/hooks/use-draft-save";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { colorNameOf, useEntryMasters } from "@/ui/hooks/use-entry-masters";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useOpenedRecord } from "@/ui/hooks/use-opened-record";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { usePartyAddress } from "@/ui/hooks/use-party-address";
 import type { RedyeSelection } from "@/ui/lib/challan-handoff";
@@ -98,19 +99,7 @@ import "./job-lots.css";
 
 const FORM_ID = "job-work-form-fields";
 
-export function JobWorkForm({
-  companyId,
-  initialRecord = null,
-  lotStates = [],
-  draft = null,
-  orderRowIds = [],
-  redyeSelections = [],
-  typeId: startTypeId = null,
-  onBack,
-  onSaved,
-  onPrintSaved,
-  onSwitchType,
-}: {
+type JobWorkFormProps = {
   companyId: string;
   /** The saved record being edited. */
   initialRecord?: JobWorkRecord | null;
@@ -126,7 +115,34 @@ export function JobWorkForm({
   onPrintSaved?: (recordId: string) => void;
   /** Another type can need another form. Without this, only job work types show. */
   onSwitchType?: (typeId: string) => void;
-}) {
+};
+
+export function JobWorkForm(props: JobWorkFormProps) {
+  const { opened, setTouched } = useOpenedRecord(props.initialRecord ?? null);
+  return (
+    <JobWorkFields
+      key={opened?.revision}
+      {...props}
+      initialRecord={opened}
+      onTouched={setTouched}
+    />
+  );
+}
+
+function JobWorkFields({
+  companyId,
+  initialRecord = null,
+  lotStates = [],
+  draft = null,
+  orderRowIds = [],
+  redyeSelections = [],
+  typeId: startTypeId = null,
+  onBack,
+  onSaved,
+  onPrintSaved,
+  onSwitchType,
+  onTouched,
+}: JobWorkFormProps & { onTouched: (touched: boolean) => void }) {
   const phone = useFormFactor();
   const formRef = useRef<HTMLFormElement>(null);
   const operation = useOperationSave("job_work");
@@ -288,7 +304,9 @@ export function JobWorkForm({
     !initialRecord && isEmptyChallan({ jobWorkerId, remarks, tareItems, lots });
   const dirty =
     baseline !== null && !nothingEntered && isSnapshotDirty(baseline, snapshot);
-  const leave = useCleanLeave(dirty || busy, () => setBaseline(snapshot));
+  const touched = dirty || busy;
+  useEffect(() => onTouched(touched), [onTouched, touched]);
+  const leave = useCleanLeave(touched, () => setBaseline(snapshot));
   const { requestBack, confirmLeave, dialog } = useDiscardGuard(dirty, () =>
     leave(onBack),
   );

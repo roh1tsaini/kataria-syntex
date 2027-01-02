@@ -718,6 +718,18 @@ describe("History of challans", () => {
         changes: [{ field: "Prefix", before: "KS/", after: "G/" }],
       }),
     ]);
+    const counted = withTypes();
+    await saveChallanType(
+      counted.db,
+      ravi,
+      { ...type, nextNumber: 50 },
+      "delivery",
+    );
+    expect(counted.history).toEqual([
+      expect.objectContaining({
+        changes: [{ field: "Next number", before: "5", after: "50" }],
+      }),
+    ]);
     const same = withTypes();
     await saveChallanType(same.db, ravi, type, "delivery");
     expect(same.history).toEqual([]);

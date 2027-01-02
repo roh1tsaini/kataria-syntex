@@ -211,6 +211,67 @@ describe("sending", () => {
     ).rejects.toMatchObject(inUse);
     await edit(lot(15, { id: own }));
   });
+
+  test("a lot that came back with more than was sent can still be edited", async () => {
+    const { db, auth, lot, send, row, jobWorkInput } = testFirm();
+    const sent = await send(lot(20));
+    const own = sent.lots[0]?.id ?? "";
+    await createJobWorkReturn(db, auth, "firm", own, back(22), reference());
+    const edit = (cones: number) =>
+      saveJobWorkRecord(
+        db,
+        auth,
+        jobWorkInput([lot(cones, { id: own })], { remarks: "Urgent" }, 1),
+        sent.id,
+        reference(),
+      );
+    await expect(edit(19)).rejects.toMatchObject({ code: "lot_in_use" });
+    await edit(20);
+    expect(row("job_work_lots", own)).toMatchObject({ sent_cones: 20 });
+  });
+
+  test("an order deleted since stays on its lot when the challan is edited", async () => {
+    const { db, auth, order, lot, send, jobWorkInput } = testFirm();
+    const [first, second] = await order({}, {});
+    if (!first || !second) throw new Error("No orders");
+    const link = (orderId: string) => ({
+      allocations: [{ orderId, orderNo: "", partyName: "", cones: null }],
+    });
+    const sent = await send(lot(20, link(first.id)));
+    const own = sent.lots[0]?.id;
+    for (const { id, revision } of [first, second])
+      await deleteOrder(db, auth, "firm", id, revision);
+    const edit = (orderId: string) =>
+      saveJobWorkRecord(
+        db,
+        auth,
+        jobWorkInput([lot(20, { id: own, ...link(orderId) })], {}, 1),
+        sent.id,
+        reference(),
+      );
+    await expect(edit(second.id)).rejects.toMatchObject({
+      code: "invalid_request",
+    });
+    await edit(first.id);
+  });
+
+  test("a date moved over 1 April moves the financial year on the paper", async () => {
+    const { db, auth, lot, send, jobWorkInput } = testFirm();
+    const sent = await send(lot(20));
+    await saveJobWorkRecord(
+      db,
+      auth,
+      jobWorkInput(
+        [lot(20, { id: sent.lots[0]?.id })],
+        { date: "2027-04-01" },
+        1,
+      ),
+      sent.id,
+      reference(),
+    );
+    const { record } = await getJobWorkRecordDetail(db, "firm", sent.id);
+    expect(record.financialYear).toBe("FY 2027-28");
+  });
 });
 
 describe("returning", () => {
@@ -248,9 +309,58 @@ describe("returning", () => {
       "firm",
       second.return.id,
     );
-    expect(undone.lot).toMatchObject({ returnedCones: 8, lostCones: 12 });
+    // Nobody marked these twelve as lost, so they are pending again.
+    expect(undone.lot).toMatchObject({
+      state: "partial",
+      returnedCones: 8,
+      lostCones: 0,
+      pendingCones: 12,
+    });
+    await createJobWorkReturn(db, auth, "firm", id, back(12), reference());
     const opened = await reopenJobWorkLot(db, auth, "firm", id);
-    expect(opened.lot).toMatchObject({ state: "partial", pendingCones: 12 });
+    expect(opened.lot).toMatchObject({ state: "partial", pendingCones: 0 });
+  });
+
+  test("two people counting one lot never return it twice", async () => {
+    const { db, auth, lot, send, all } = testFirm();
+    const id = (await send(lot(20))).lots[0]?.id ?? "";
+    const count = () =>
+      createJobWorkReturn(db, auth, "firm", id, back(20), reference());
+    await count();
+    await expect(count()).rejects.toMatchObject({
+      code: "operation_revision_changed",
+      status: 409,
+    });
+    expect(all("select * from job_work_returns")).toHaveLength(1);
+  });
+
+  test("correcting what was sent settles the missing cones again", async () => {
+    const { db, auth, lot, send, row, jobWorkInput } = testFirm();
+    const counted = async (...returns: ReturnType<typeof back>[]) => {
+      const sent = await send(lot(20));
+      const own = sent.lots[0]?.id ?? "";
+      for (const input of returns)
+        await createJobWorkReturn(db, auth, "firm", own, input, reference());
+      let revision = 0;
+      return async (cones: number) => {
+        await saveJobWorkRecord(
+          db,
+          auth,
+          jobWorkInput([lot(cones, { id: own })], {}, ++revision),
+          sent.id,
+          reference(),
+        );
+        const { lost_cones, closed_at } = row("job_work_lots", own);
+        return [lost_cones, closed_at ? "returned" : "out"];
+      };
+    };
+    const lost = await counted(back(15, 0, "lost"));
+    expect(await lost(18)).toEqual([3, "returned"]);
+    const full = await counted(back(20));
+    expect(await full(25)).toEqual([0, "out"]);
+    expect(await full(20)).toEqual([0, "returned"]);
+    const uncounted = await counted(back(null));
+    expect(await uncounted(30)).toEqual([0, "returned"]);
   });
 
   test("marking as returned twice records one return", async () => {

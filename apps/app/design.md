@@ -155,6 +155,7 @@ One route tree and one set of components. CSS and one media query choose the lay
 - One axis for every icon and one for every text start. The wordmark and group headings start at the icons' left edge, in the wide sidebar too.
 - It slides in on the drawer step and out on the shorter exit step, both on `--ease-drawer`. Its groups settle from 12px left, one `--stagger-item` apart. Only transform and opacity move.
 - A clear swipe right anywhere opens it and the panel follows the finger. Taps, scrolling, text fields, a page with **Back** and a strip already scrolled sideways keep their own job. The dimmed page, a swipe left, Back and Escape close it; a **Close navigation** button exists for screen readers.
+- **Pull to refresh** ([pull-refresh.tsx](src/main/ui/components/pull-refresh.tsx)) on a phone: a 40px circle with the refresh arrow comes out under the fixed chips, turns with the finger, takes `--primary` when letting go will refresh, and spins until the rows are in. It lies over the rows. Nothing else moves.
 - Search opens from here on a phone and returns focus to the Menu circle.
 
 **Phone page**

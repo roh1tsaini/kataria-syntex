@@ -165,10 +165,20 @@ export function usePdfView({
     if (!shown) return;
     preview.current = null;
     landing.current = shown.scroll;
-    const next: Zoom = { fit: "free", zoom: shown.zoom };
+    let next: Zoom = { fit: "free", zoom: shown.zoom };
     if (!passing) savePdfZoom(paper, next);
+    else if (live.current) {
+      // Back from a closer look it fits its room again, also after a resize.
+      const now = live.current;
+      const opening = readPdfZoom(paper);
+      if (
+        Math.abs(zoomOf(opening, now.pages, now.view, focus) - shown.zoom) <
+        1e-4
+      )
+        next = opening;
+    }
     flushSync(() => setWanted(next));
-  }, [paper]);
+  }, [focus, paper]);
 
   const middle = (now: { view: Measured }): Place => ({
     x: now.view.width / 2,

@@ -19,6 +19,8 @@ import {
   computeWeightDiffKg,
   orderRowNeeds,
   recalculateLotAfterReturnChange,
+  recalculateLotAfterReturnDeleted,
+  recalculateLotAfterSentChange,
   type OrderRowProgress,
 } from "@kataria-syntex/shared/flow-core";
 import {
@@ -48,6 +50,7 @@ import {
 import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
 import type { OrderLinkedRecord } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import type { SearchHit } from "@kataria-syntex/shared/search-core";
 import { canView } from "@kataria-syntex/shared/access";
@@ -88,12 +91,17 @@ type DevFlowRecord = DevStateSnapshot["flowRecords"][number];
 type OrdersAccess = {
   allActiveOrders: (companyId: string) => OrderRecord[];
   findOrder: (id: string) => OrderRecord | null;
+  /** One in the Recycle bin too. */
+  storedOrder: (id: string) => OrderRecord | null;
+  storedOrders: (companyId: string) => OrderRecord[];
 };
 
 export function createDevJobWorkFlow(
   data: DevRecords,
   types: DevChallanTypes,
   getOrders: () => OrdersAccess,
+  /** One in the Recycle bin too. */
+  findMaster: (id: string) => MasterRecord | null,
   consumeDraft: (
     companyId: string,
     draftId: string,
@@ -105,13 +113,33 @@ export function createDevJobWorkFlow(
     `${company}|${series}`;
   const peekCounter = (company: string, series: string) =>
     counters.get(counterKey(company, series)) ?? 1;
-  const takeCounter = (company: string, series: string) => {
-    const next = peekCounter(company, series);
-    if (next + 1 > MAX_SEQUENCE) {
-      throw new RegisterError("operation_number_unavailable", 409);
-    }
-    counters.set(counterKey(company, series), next + 1);
-    return next;
+  /**
+   * A save's lot or box numbers, by the server's `fillReservedNumbers`. The
+   * count moves when the caller commits, so a refused save uses none.
+   */
+  const fillNumbers = (
+    company: string,
+    series: string,
+    typed: readonly string[],
+  ) => {
+    const given = new Set(typed.map((value) => value.trim()));
+    let next = peekCounter(company, series);
+    const numbers = typed.map((value) => {
+      const text = value.trim();
+      if (text) {
+        const number = /^\d+$/.test(text) ? Number(text) : 0;
+        if (number >= next && number < MAX_SEQUENCE) next = number + 1;
+        return text;
+      }
+      while (given.has(String(next))) next++;
+      if (next >= MAX_SEQUENCE)
+        throw new RegisterError("operation_number_unavailable", 409);
+      return String(next++);
+    });
+    return {
+      numbers,
+      commit: () => void counters.set(counterKey(company, series), next),
+    };
   };
   const bumpCounterPast = (company: string, series: string, raw: string) => {
     const trimmed = raw.trim();
@@ -136,16 +164,12 @@ export function createDevJobWorkFlow(
 
   const colorName = (colorId: string | null): string => {
     if (!colorId) return "";
-    const found = data.masters.find(
-      (m) => m.kind === "color" && m.id === colorId,
-    );
-    return found?.name ?? "";
+    const found = findMaster(colorId);
+    return found?.kind === "color" ? found.name : "";
   };
   const partyName = (partyId: string): string => {
-    const found = data.masters.find(
-      (m) => m.kind === "party" && m.id === partyId,
-    );
-    return found?.name ?? "";
+    const found = findMaster(partyId);
+    return found?.kind === "party" ? found.name : "";
   };
 
   function lotReturns(lotId: string): DevReturn[] {
@@ -183,7 +207,7 @@ export function createDevJobWorkFlow(
   /** Each order a lot is for, by the names the order has now. */
   const nameAllocations = (allocations: DevLot["allocations"]) =>
     allocations.map(({ orderId, cones }) => {
-      const order = getOrders().findOrder(orderId);
+      const order = getOrders().storedOrder(orderId);
       return {
         orderId,
         orderNo: order?.orderNo ?? "",
@@ -277,8 +301,18 @@ export function createDevJobWorkFlow(
       throw new RegisterError("operation_revision_changed", 409);
     }
     const previous = existingEntry?.record ?? null;
-    const worker = data.masters.find(
-      (m) => m.kind === "party" && m.id === fields.jobWorkerId,
+    // What was deleted since the last save may stay where it already was.
+    const worker =
+      previous?.jobWorkerId === fields.jobWorkerId
+        ? findMaster(fields.jobWorkerId)
+        : data.masters.find(
+            (m) => m.kind === "party" && m.id === fields.jobWorkerId,
+          );
+    const keptColors = new Set(previous?.lots.map((lot) => lot.colorId));
+    const keptOrders = new Set(
+      previous?.lots.flatMap((lot) =>
+        lot.allocations.map((row) => row.orderId),
+      ),
     );
     if (!worker || worker.kind !== "party") {
       throw new RegisterError("invalid_request", 400);
@@ -332,32 +366,35 @@ export function createDevJobWorkFlow(
       : null;
 
     // Check typed + auto numbers and validate allocations.
+    const lotNos = fillNumbers(
+      companyId,
+      LOT_COUNTER,
+      fields.lots.map((lot) => lot.lotNo),
+    );
+    const boxNos = fillNumbers(
+      companyId,
+      JW_BOX_COUNTER,
+      fields.lots.flatMap((lot) => lot.boxes.map((box) => box.boxNo)),
+    );
+    let boxAt = 0;
     const savedLots: JobWorkLotRecord[] = [];
-    for (const lot of fields.lots) {
+    for (const [lotAt, lot] of fields.lots.entries()) {
       const lotId = lot.id && existingById.has(lot.id) ? lot.id : newRecordId();
-      if (lot.colorId) {
+      if (lot.colorId && !keptColors.has(lot.colorId)) {
         const col = data.masters.find(
           (m) => m.kind === "color" && m.id === lot.colorId,
         );
         if (!col) throw new RegisterError("invalid_request", 400);
       }
-      let lotNo = lot.lotNo.trim();
-      if (!lotNo) {
-        lotNo = String(takeCounter(companyId, LOT_COUNTER));
-      } else {
-        bumpCounterPast(companyId, LOT_COUNTER, lotNo);
-      }
-      const boxes = lot.boxes.map((box) => {
-        let boxNo = box.boxNo.trim();
-        if (!boxNo) {
-          boxNo = String(takeCounter(companyId, JW_BOX_COUNTER));
-        } else {
-          bumpCounterPast(companyId, JW_BOX_COUNTER, boxNo);
-        }
-        return { ...box, boxNo };
-      });
+      const lotNo = lotNos.numbers[lotAt] ?? "";
+      const boxes = lot.boxes.map((box) => ({
+        ...box,
+        boxNo: boxNos.numbers[boxAt++] ?? "",
+      }));
       const resolvedAllocs = lot.allocations.map((alloc) => {
-        const order = ordersApi.findOrder(alloc.orderId);
+        const order = keptOrders.has(alloc.orderId)
+          ? ordersApi.storedOrder(alloc.orderId)
+          : ordersApi.findOrder(alloc.orderId);
         if (!order || order.companyId !== companyId) {
           throw new RegisterError("invalid_request", 400);
         }
@@ -405,7 +442,11 @@ export function createDevJobWorkFlow(
         (sum, r) => sum + (r.cones ?? 0),
         0,
       );
-      if (retCones > 0 && lot.sentCones !== null && lot.sentCones < retCones) {
+      const sentBefore = existingById.get(lot.id)?.sentCones ?? retCones;
+      if (
+        lot.sentCones !== null &&
+        lot.sentCones < Math.min(retCones, sentBefore)
+      ) {
         throw new RegisterError("lot_in_use", 409);
       }
     }
@@ -440,13 +481,15 @@ export function createDevJobWorkFlow(
       revision: (previous?.revision ?? 0) + 1,
       updatedAt: now,
       challanNo: numbered?.challanNo ?? null,
-      financialYear: previous?.financialYear || financialYearLabel(fields.date),
+      financialYear: financialYearLabel(fields.date),
       reason: input.reason.trim(),
       lots: savedLots,
       ...jobWorkTotals(savedLots, fields.tareItems),
     });
 
     numbered?.commit();
+    lotNos.commit();
+    boxNos.commit();
     records.set(recordId, { record, deletedAt: null });
     for (const old of existingLots) {
       if (!keptIds.has(old.id)) lots.delete(old.id);
@@ -466,9 +509,9 @@ export function createDevJobWorkFlow(
         sentCones: lot.sentCones,
         sentKg: lot.sentKg,
         isRedye: lot.isRedye,
-        closedAt: old?.closedAt ?? null,
-        lostCones: old?.lostCones ?? 0,
-        lostKg: old?.lostKg ?? 0,
+        ...(old
+          ? recalculateLotAfterSentChange(old, lot, lotReturns(lot.id), now)
+          : { closedAt: null, lostCones: 0, lostKg: 0 }),
         rejectsRemovedCones: old?.rejectsRemovedCones ?? 0,
         updatedAt: now,
         deletedAt: null,
@@ -493,6 +536,8 @@ export function createDevJobWorkFlow(
     input: Pick<JobWorkReturnCreate, "date"> & Partial<JobWorkReturnCreate>,
   ): { return: JobWorkReturnRecord; lot: JobWorkLotStateRecord } {
     const lot = ownLot(companyId, lotId);
+    // Someone else returned it meanwhile; a second count would double it.
+    if (lot.closedAt) throw new RegisterError("operation_revision_changed");
     const now = new Date().toISOString();
     const fields = returnFields(input);
     const outcome = computeReturnOutcome(
@@ -558,6 +603,22 @@ export function createDevJobWorkFlow(
     syncFinishedOrders(companyId, recordId, finishOrderIds, now);
   }
 
+  /** Only a live order can be finished. One the challan finished before its
+   *  edit may have been deleted or cancelled since, and is left as it is. */
+  function assertFinishable(
+    companyId: string,
+    finishOrderIds: readonly string[],
+    finishedBefore: readonly string[],
+  ) {
+    for (const id of finishOrderIds) {
+      const order = getOrders().findOrder(id);
+      const open =
+        order?.companyId === companyId && order.status !== "cancelled";
+      if (!open && !finishedBefore.includes(id))
+        throw new RegisterError("invalid_request", 400);
+    }
+  }
+
   function syncFinishedOrders(
     companyId: string,
     challanId: string,
@@ -566,7 +627,7 @@ export function createDevJobWorkFlow(
   ) {
     const ordersApi = getOrders();
     const nextSet = new Set(finishOrderIds);
-    for (const order of ordersApi.allActiveOrders(companyId)) {
+    for (const order of ordersApi.storedOrders(companyId)) {
       if (order.finishedBy === challanId && !nextSet.has(order.id)) {
         order.status = "open";
         order.statusReason = null;
@@ -574,7 +635,11 @@ export function createDevJobWorkFlow(
         order.statusChangedAt = now;
         order.updatedAt = now;
         order.revision += 1;
-      } else if (nextSet.has(order.id) && order.status !== "cancelled") {
+      } else if (
+        nextSet.has(order.id) &&
+        order.status !== "cancelled" &&
+        ordersApi.findOrder(order.id)
+      ) {
         order.status = "completed";
         order.statusReason = null;
         order.finishedBy = challanId;
@@ -726,6 +791,11 @@ export function createDevJobWorkFlow(
       ),
     );
     entry.deletedAt = null;
+    entry.record = {
+      ...entry.record,
+      revision: entry.record.revision + 1,
+      updatedAt: new Date().toISOString(),
+    };
     for (const lot of recLots) lot.deletedAt = null;
     return true;
   }
@@ -1005,7 +1075,7 @@ export function createDevJobWorkFlow(
     const now = new Date().toISOString();
     Object.assign(
       lot,
-      recalculateLotAfterReturnChange(lot, lotReturns(lot.id), now),
+      recalculateLotAfterReturnDeleted(lot, lotReturns(lot.id), now),
       { updatedAt: now },
     );
     return c.json({ lot: hydrateLot(lot, true) });
@@ -1039,6 +1109,7 @@ export function createDevJobWorkFlow(
     if (body.data.colorId !== undefined) {
       if (
         body.data.colorId !== null &&
+        body.data.colorId !== lot.colorId &&
         !data.masters.some(
           (m) => m.kind === "color" && m.id === body.data.colorId,
         )
@@ -1049,8 +1120,11 @@ export function createDevJobWorkFlow(
     }
     if (body.data.allocations !== undefined) {
       const ordersApi = getOrders();
+      const kept = new Set(lot.allocations.map((row) => row.orderId));
       for (const alloc of body.data.allocations) {
-        const order = ordersApi.findOrder(alloc.orderId);
+        const order = kept.has(alloc.orderId)
+          ? ordersApi.storedOrder(alloc.orderId)
+          : ordersApi.findOrder(alloc.orderId);
         if (!order || order.companyId !== company) {
           return c.json({ error: "invalid_request" }, 400);
         }
@@ -1428,8 +1502,9 @@ export function createDevJobWorkFlow(
     jobWorkApp,
     orderRowsHandler,
     peekCounter,
-    takeCounter,
+    fillNumbers,
     bumpCounterPast,
+    assertFinishable,
     getLotNo,
     allRecords: (company: string) =>
       [...records.values()].filter(

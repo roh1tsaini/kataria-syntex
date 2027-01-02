@@ -38,6 +38,18 @@ export function isLiveElement(element: HTMLElement): boolean {
 }
 
 /**
+ * True while no other page or tab covers the element. A popup over a form, such
+ * as a picker or the discard question, puts only `aria-hidden` on the page
+ * below it, and that form still owns Back.
+ */
+export function isUncovered(element: HTMLElement): boolean {
+  return (
+    element.isConnected &&
+    element.closest("[hidden], [inert], .shell-page-exit") === null
+  );
+}
+
+/**
  * The nearest enclosing work page root, for hooks that must tell whether
  * their own page is the visible one. WorkPage provides its root element's
  * ref; pages without a WorkPage ancestor leave it null.

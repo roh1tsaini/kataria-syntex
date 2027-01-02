@@ -31,7 +31,7 @@ import { useAccess } from "@/ui/hooks/use-access";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
-import { useSettingsDraft } from "@/ui/hooks/use-settings-draft";
+import { rebaseDraft, useSettingsDraft } from "@/ui/hooks/use-settings-draft";
 import { todayIso } from "@/ui/lib/date-iso";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
@@ -274,6 +274,7 @@ export function OrdersPane({
       <OrderNumberingForm
         companyId={companyId}
         numbering={query.data}
+        reread={async () => (await query.refetch({ throwOnError: true })).data}
         frame={frame}
       />
     );
@@ -288,13 +289,23 @@ export function OrdersPane({
   );
 }
 
+const numberingDraftOf = (numbering: OrderNumbering): NumberingDraft => ({
+  prefix: numbering.prefix,
+  suffix: numbering.suffix,
+  nextNumber: String(numbering.nextNumber),
+  resetOnFinancialYear: numbering.resetOnFinancialYear,
+});
+
 function OrderNumberingForm({
   companyId,
   numbering,
+  reread,
   frame,
 }: {
   companyId: string;
   numbering: OrderNumbering;
+  /** The numbering as it is saved now. */
+  reread: () => Promise<OrderNumbering | undefined>;
   frame: SettingsFrame;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -302,15 +313,7 @@ function OrderNumberingForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const { initial, draft, dirty, change, reset, settle } =
-    useSettingsDraft<NumberingDraft>(
-      {
-        prefix: numbering.prefix,
-        suffix: numbering.suffix,
-        nextNumber: String(numbering.nextNumber),
-        resetOnFinancialYear: numbering.resetOnFinancialYear,
-      },
-      saving,
-    );
+    useSettingsDraft<NumberingDraft>(numberingDraftOf(numbering), saving);
   usePendingSaveGuard(saving);
   useEnterToNext(formRef);
   const { formId, dialog } = useSettingsForm(frame, {
@@ -340,11 +343,15 @@ function OrderNumberingForm({
     notifyFormErrors(null);
     setSaving(true);
     try {
+      const latest = await reread();
+      const values = latest
+        ? rebaseDraft(initial, draft, numberingDraftOf(latest))
+        : draft;
       const saved = await saveOrderNumbering({
         companyId,
-        prefix: draft.prefix.trim(),
-        suffix: draft.suffix.trim(),
-        resetOnFinancialYear: draft.resetOnFinancialYear,
+        prefix: values.prefix.trim(),
+        suffix: values.suffix.trim(),
+        resetOnFinancialYear: values.resetOnFinancialYear,
         ...(draft.nextNumber !== initial.nextNumber
           ? { nextNumber: next }
           : {}),

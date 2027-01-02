@@ -145,7 +145,10 @@ export function createDevInstance(data: DevRecords = createBlankRecords()) {
     () => ({
       allActiveOrders: orders.allActiveOrders,
       findOrder: orders.findOrder,
+      storedOrder: orders.storedOrder,
+      storedOrders: orders.storedOrders,
     }),
+    masters.findMaster,
     operations.consumeJobWorkDraft,
   );
   flowRef = flow;

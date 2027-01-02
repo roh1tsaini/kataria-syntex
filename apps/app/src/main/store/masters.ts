@@ -55,6 +55,23 @@ function readActive(id: string): string | null {
 }
 
 /**
+ * The firm that was open when the caches were wiped. An access change or an
+ * ended session wipes them too, and the same person then carries on in the
+ * firm they were working in, never in another one without a word. A sign-out
+ * drops it.
+ */
+let interrupted: { account: string; company: string } | null = null;
+useAuth.subscribe(({ status, endedReason }) => {
+  if (status === "guest" && endedReason !== "expired") interrupted = null;
+});
+
+function lastCompany(account: string): string | null {
+  return interrupted?.account === account
+    ? interrupted.company
+    : readActive(account);
+}
+
+/**
  * The company this account had open last, while the list that confirms it is
  * still on its way. Good for reading ahead only: a page shows nothing of it
  * before `load` has found it in the list.
@@ -63,7 +80,7 @@ export function expectedCompanyId(): string | null {
   const { activeCompanyId, companiesLoaded } = useMasters.getState();
   const uid = accountId();
   if (activeCompanyId || companiesLoaded || !uid) return activeCompanyId;
-  return readActive(uid);
+  return lastCompany(uid);
 }
 
 /** Accounts that currently hold a stored choice, so a reset can clear them. */
@@ -184,11 +201,12 @@ export const useMasters = create<MastersState>()((set, get) => ({
       const companyFlight = listCompanies().then((companies) => {
         if (started !== generation || accountId() !== uid) return;
         const earlier = get().activeCompanyId;
-        let active = earlier ?? (uid ? readActive(uid) : null);
+        let active = earlier ?? (uid ? lastCompany(uid) : null);
         if (!active || !companies.companies.some((row) => row.id === active)) {
           active = companies.companies[0]?.id ?? null;
-          if (uid && active) writeActive(uid, active);
         }
+        if (uid && active && active !== readActive(uid))
+          writeActive(uid, active);
         set({
           companiesLoaded: true,
           companies: companies.companies,
@@ -277,6 +295,9 @@ export const useMasters = create<MastersState>()((set, get) => ({
 registerDataCache(() => {
   generation += 1;
   flight = null;
+  const account = accountId();
+  const company = useMasters.getState().activeCompanyId;
+  if (account && company) interrupted = { account, company };
   clearStored();
   useMasters.setState({
     loaded: false,

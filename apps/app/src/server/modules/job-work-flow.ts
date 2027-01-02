@@ -32,6 +32,8 @@ import {
   computeReturnOutcome,
   jobWorkTotals,
   recalculateLotAfterReturnChange,
+  recalculateLotAfterReturnDeleted,
+  recalculateLotAfterSentChange,
 } from "@kataria-syntex/shared/flow-core";
 import {
   jobWorkRecordSchema,
@@ -573,11 +575,13 @@ export async function listJobWorkWorkers(
 
 // ── Checks a save and a restore share ───────────────────────────────────────
 
-/** Names each order a lot is for; an order that is gone refuses the save. */
+/** Names each order a lot is for; a wrong one refuses the save. */
 async function resolveAllocations(
   tx: Transaction,
   companyId: string,
   allocations: readonly Pick<JobWorkAllocation, "orderId" | "cones">[],
+  /** An order deleted since may stay where it already was. */
+  linked: readonly string[],
 ): Promise<JobWorkAllocation[]> {
   if (!allocations.length) return [];
   const rows = await tx
@@ -592,7 +596,7 @@ async function resolveAllocations(
       and(
         inArray(orders.id, [...new Set(allocations.map((row) => row.orderId))]),
         eq(orders.companyId, companyId),
-        isNull(orders.deletedAt),
+        or(isNull(orders.deletedAt), inArray(orders.id, [...linked])),
       ),
     );
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -681,10 +685,10 @@ async function assertRejectsAvailable(
 async function readLotUse(
   tx: Transaction,
   lotIds: readonly string[],
-): Promise<{ inUse: Set<string>; returnedCones: Map<string, number> }> {
-  if (!lotIds.length) return { inUse: new Set(), returnedCones: new Map() };
+): Promise<{ inUse: Set<string>; returns: Map<string, ReturnRow[]> }> {
+  if (!lotIds.length) return { inUse: new Set(), returns: new Map() };
   const returns = await tx
-    .select({ lotId: jobWorkReturns.lotId, cones: jobWorkReturns.cones })
+    .select()
     .from(jobWorkReturns)
     .where(inArray(jobWorkReturns.lotId, [...lotIds]));
   const redyes = await redyedFrom(tx, lotIds);
@@ -701,9 +705,7 @@ async function readLotUse(
     inUse: new Set(
       [...returns, ...redyes, ...deliveries].flatMap((row) => row.lotId ?? []),
     ),
-    returnedCones: conesByLot(
-      returns.map((row) => ({ lotId: row.lotId, cones: row.cones ?? 0 })),
-    ),
+    returns: groupBy(returns, (row) => row.lotId),
   };
 }
 
@@ -764,6 +766,7 @@ async function settleLots(
   fields: JobWorkSave["fields"],
   existing: readonly LotRow[],
   colorNames: ReadonlyMap<string, string>,
+  linkedOrders: readonly string[],
 ): Promise<JobWorkLotRecord[]> {
   const { companyId } = fields;
   const lotNos = await fillReservedNumbers(
@@ -782,6 +785,7 @@ async function settleLots(
     tx,
     companyId,
     fields.lots.flatMap((lot) => lot.allocations),
+    linkedOrders,
   );
   // Each saved lot is kept once, whatever the request repeats.
   const kept = new Set(existing.map((lot) => lot.id));
@@ -816,6 +820,7 @@ async function writeLots(
   fields: JobWorkSave["fields"],
   existing: readonly LotRow[],
   saved: readonly JobWorkLotRecord[],
+  returns: ReadonlyMap<string, ReturnRow[]>,
   now: string,
 ): Promise<void> {
   const savedIds = saved.map((lot) => lot.id);
@@ -844,6 +849,13 @@ async function writeLots(
       await tx.delete(jobWorkLots).where(inArray(jobWorkLots.id, removed));
   }
 
+  const before = new Map(existing.map((lot) => [lot.id, lot]));
+  const standing = (lot: JobWorkLotRecord) => {
+    const old = before.get(lot.id);
+    return old
+      ? recalculateLotAfterSentChange(old, lot, returns.get(lot.id) ?? [], now)
+      : { closedAt: null, lostCones: 0, lostKg: 0 };
+  };
   const rows = saved.map((lot, position) => ({
     id: lot.id,
     recordId,
@@ -857,11 +869,12 @@ async function writeLots(
     sentCones: lot.sentCones,
     sentKg: lot.sentKg,
     isRedye: lot.isRedye ? 1 : 0,
+    ...standing(lot),
     updatedAt: now,
   }));
   const { id: _id, ...changed } = rows[0];
   const columns = getColumns(jobWorkLots);
-  // A lot already tracked keeps what came back; only these columns change.
+  // A lot already tracked keeps its returns and removed rejects.
   await tx
     .insert(jobWorkLots)
     .values(rows)
@@ -978,25 +991,39 @@ export function saveJobWorkRecord(
 
     const recordId = id ?? newRecordId();
     const now = new Date().toISOString();
-    const lots = await settleLots(tx, fields, existing, colorNames);
+    const lots = await settleLots(
+      tx,
+      fields,
+      existing,
+      colorNames,
+      previous?.lots.flatMap((lot) =>
+        lot.allocations.map((row) => row.orderId),
+      ) ?? [],
+    );
     await assertLotNosFree(
       tx,
       companyId,
       recordId,
       lots.map((lot) => lot.lotNo),
     );
-    // A lot in use stays, and never holds fewer cones than came back.
+    // A lot in use stays, and is never cut below what came back. More may have
+    // come back than was sent, and such a lot can still be saved as it is.
     const use = await readLotUse(
       tx,
       existing.map((lot) => lot.id),
     );
     const savedById = new Map(lots.map((lot) => [lot.id, lot]));
-    for (const lotId of use.inUse) {
+    for (const { id: lotId, sentCones } of existing) {
+      if (!use.inUse.has(lotId)) continue;
       const lot = savedById.get(lotId);
+      const returned = (use.returns.get(lotId) ?? []).reduce(
+        (sum, row) => sum + (row.cones ?? 0),
+        0,
+      );
       if (
         !lot ||
         (lot.sentCones !== null &&
-          lot.sentCones < (use.returnedCones.get(lotId) ?? 0))
+          lot.sentCones < Math.min(returned, sentCones ?? returned))
       )
         throw new RegisterError("lot_in_use", 409);
     }
@@ -1043,7 +1070,7 @@ export function saveJobWorkRecord(
       deliveryLocationLabel: location.address,
       revision: (previous?.revision ?? 0) + 1,
       updatedAt: now,
-      financialYear: previous?.financialYear || financialYearLabel(fields.date),
+      financialYear: financialYearLabel(fields.date),
       reason: input.reason.trim(),
       lots,
       ...jobWorkTotals(lots, fields.tareItems),
@@ -1062,7 +1089,7 @@ export function saveJobWorkRecord(
       await tx
         .insert(operationRecords)
         .values({ ...values, id: recordId, companyId, kind: "job_work" });
-    await writeLots(tx, recordId, fields, existing, lots, now);
+    await writeLots(tx, recordId, fields, existing, lots, use.returns, now);
     if (draftId)
       await tx.delete(challanDrafts).where(eq(challanDrafts.id, draftId));
     await recordHistory(tx, historyActor(auth), [
@@ -1242,6 +1269,8 @@ export async function createJobWorkReturn(
     { ...operation, scope: "job_work.return", input },
     async (tx, now) => {
       const lot = await lockLot(tx, companyId, lotId);
+      // Someone else returned it meanwhile; a second count would double it.
+      if (lot.closedAt) throw new RegisterError("operation_revision_changed");
       const set = computeReturnOutcome(
         lot,
         await lotReturns(tx, lotId),
@@ -1331,7 +1360,7 @@ export function deleteJobWorkReturn(
     await tx.delete(jobWorkReturns).where(eq(jobWorkReturns.id, returnId));
     return {
       lot,
-      set: recalculateLotAfterReturnChange(
+      set: recalculateLotAfterReturnDeleted(
         lot,
         await lotReturns(tx, lot.id),
         now,
@@ -1469,18 +1498,19 @@ export function assignJobWorkLot(
       change.colorLabel = names.get(input.colorId ?? "") ?? "";
     }
     if (input.allocations !== undefined) {
-      const allocations = await resolveAllocations(
-        tx,
-        companyId,
-        input.allocations,
-      );
-      change.allocations = allocations;
       const own = eq(jobWorkLotOrders.lotId, lotId);
       const old = await tx
         .select({ orderId: jobWorkLotOrders.orderId })
         .from(jobWorkLotOrders)
         .where(own);
       leftOrderIds = old.map((item) => item.orderId);
+      const allocations = await resolveAllocations(
+        tx,
+        companyId,
+        input.allocations,
+        leftOrderIds,
+      );
+      change.allocations = allocations;
       await tx.delete(jobWorkLotOrders).where(own);
       if (allocations.length)
         await tx.insert(jobWorkLotOrders).values(

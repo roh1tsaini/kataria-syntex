@@ -3,9 +3,11 @@ import {
   MAX_JOB_WORK_LOTS,
 } from "@kataria-syntex/shared/challan-core";
 
+export const LOT_IS_FULL = `One lot holds up to ${MAX_CHALLAN_BOXES} boxes.`;
+
 const LIMITS: Record<string, string> = {
   rows: `One challan holds up to ${MAX_CHALLAN_BOXES} boxes.`,
-  boxes: `One lot holds up to ${MAX_CHALLAN_BOXES} boxes.`,
+  boxes: LOT_IS_FULL,
   lots: `One challan holds up to ${MAX_JOB_WORK_LOTS} lots.`,
 };
 

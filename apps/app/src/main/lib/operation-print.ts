@@ -49,6 +49,19 @@ async function typeTerms(
   }
 }
 
+/** What prints besides the record is read again with the next paper. */
+export async function forgetPaperSources(companyId: string): Promise<void> {
+  const account = registerAccountKey(useAuth.getState().user);
+  await Promise.all(
+    [
+      ["master-list", account],
+      ["operations", account, companyId, "challan", "types"],
+    ].map((queryKey) =>
+      appQueryClient.invalidateQueries({ queryKey, refetchType: "none" }),
+    ),
+  );
+}
+
 /** The drawing code and its PDF library load with the first challan. */
 async function challanFile(view: DeliveryChallanView): Promise<PdfFile> {
   const { challanPdf } = await import("./pdf/challan-pdf");

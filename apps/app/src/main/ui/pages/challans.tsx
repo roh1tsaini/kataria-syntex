@@ -123,6 +123,7 @@ import {
   RegisterError,
   RegisterEmpty,
 } from "@/ui/components/register-controls";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { toast } from "@/ui/components/toast";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
@@ -505,10 +506,7 @@ export function ChallansPage() {
       seriesChips.map(({ id, label }) => ({ id, label })),
     );
   }, [chipSummary, companyId, seriesChips, typesLoaded]);
-  const draftCount =
-    canMake && !draftsQuery.isError && draftsQuery.data
-      ? drafts.length
-      : undefined;
+  const draftCount = canMake && draftsQuery.data ? drafts.length : undefined;
   const chips = useMemo<SectionChip[]>(
     () => [
       ...(canMake
@@ -655,22 +653,35 @@ export function ChallansPage() {
   const showRegisterLoading =
     Boolean(companyId) &&
     (isDrafts
-      ? draftsQuery.isPending && !draftsQuery.isError
+      ? draftsQuery.isPending
       : !canQueryRegister || (recordsQuery.isPending && !recordsQuery.isError));
-  const showActiveError =
+  // More rows that fail to load say so at the end of the list instead.
+  const readFailed =
     Boolean(companyId) &&
     (isDrafts
       ? draftsQuery.isError
-      : recordsQuery.isError && !recordsQuery.data);
+      : recordsQuery.isError && !recordsQuery.isFetchNextPageError);
+  const showActiveError =
+    readFailed && !(isDrafts ? draftsQuery.data : recordsQuery.data);
+  const errorNotice = {
+    message: isDrafts
+      ? "Could not load drafts. Check your connection and try again."
+      : "Could not load the challans. Check your connection and try again.",
+    busy: draftsQuery.isFetching || recordsQuery.isFetching,
+    onRetry: () => {
+      if (!isDrafts) void recordsQuery.refetch();
+      if (isDrafts || draftsQuery.isError) void draftsQuery.refetch();
+    },
+  };
   const toolbarCount = isDrafts
-    ? draftsQuery.data && !draftsQuery.isError
+    ? draftsQuery.data
       ? filteredDraftRows.length
       : undefined
     : summary
       ? matchingCount
       : undefined;
   const toolbarTotal = isDrafts
-    ? draftsQuery.data && !draftsQuery.isError
+    ? draftsQuery.data
       ? draftRows.length
       : undefined
     : listTotal;
@@ -1312,21 +1323,13 @@ export function ChallansPage() {
                 }
               />
 
+              {readFailed && !showActiveError && (
+                <LoadErrorNotice {...errorNotice} />
+              )}
+
               <RegisterCard>
                 {showActiveError ? (
-                  <RegisterError
-                    message={
-                      isDrafts
-                        ? "Could not load drafts. Check your connection and try again."
-                        : "Could not load the challans. Check your connection and try again."
-                    }
-                    busy={draftsQuery.isFetching || recordsQuery.isFetching}
-                    onRetry={() => {
-                      if (!isDrafts) void recordsQuery.refetch();
-                      if (isDrafts || draftsQuery.isError)
-                        void draftsQuery.refetch();
-                    }}
-                  />
+                  <RegisterError {...errorNotice} />
                 ) : showRegisterLoading ? (
                   <RegisterRowsSkeleton
                     kind={isDrafts ? "challanDraft" : "challan"}

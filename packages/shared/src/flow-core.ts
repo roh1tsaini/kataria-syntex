@@ -553,6 +553,54 @@ export function recalculateLotAfterReturnChange(
 }
 
 /**
+ * A lot after one of its returns was taken away. What that return had counted
+ * is missing again, and missing cones are pending until someone marks them as
+ * lost. An uncounted return that stays keeps the lot closed.
+ */
+export const recalculateLotAfterReturnDeleted = (
+  lot: Parameters<typeof recalculateLotAfterReturnChange>[0],
+  returns: readonly LotReturnInput[],
+  nowIso: string,
+) =>
+  recalculateLotAfterReturnChange(
+    lot,
+    returns,
+    nowIso,
+    lot.closedAt === null ? undefined : "pending",
+  );
+
+/**
+ * A lot with returns whose sent cones or weight were corrected. A loss is
+ * counted again. A lot that closed because everything was back opens when more
+ * was sent, and an open one closes when nothing is missing any more.
+ */
+export function recalculateLotAfterSentChange(
+  before: Parameters<typeof recalculateLotAfterReturnChange>[0],
+  sent: Pick<LotCalcInput, "sentCones" | "sentKg">,
+  returns: readonly LotReturnInput[],
+  nowIso: string,
+): { closedAt: string | null; lostCones: number; lostKg: number } {
+  const { closedAt, lostCones, lostKg } = before;
+  if (
+    !returns.length ||
+    (before.sentCones === sent.sentCones && before.sentKg === sent.sentKg)
+  )
+    return { closedAt, lostCones, lostKg };
+  const was = computeLotState(
+    { ...before, closedAt: null, rejectsRemovedCones: 0 },
+    returns,
+  );
+  const wasComplete =
+    !lostCones && !lostKg && !(was.pendingCones ?? was.pendingKg);
+  return recalculateLotAfterReturnChange(
+    { ...before, ...sent },
+    returns,
+    nowIso,
+    was.counted && wasComplete === (closedAt !== null) ? "pending" : undefined,
+  );
+}
+
+/**
  * Splits a numeric lot quantity among its allocations using largest remainder.
  * Uses each allocation's cones when all are known and positive; otherwise splits
  * equally.

@@ -569,8 +569,6 @@ export function RecycleBinPage() {
         <CompanyNeeded />
       ) : (
         <>
-          {query.data && errorNotice}
-
           <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
               loading={!query.data && !loadError}
@@ -613,6 +611,7 @@ export function RecycleBinPage() {
                 }
               />
             </RegisterToolbar>
+            {query.data && errorNotice}
             <RegisterCard>
               {loadError && !query.data ? (
                 <div className="m-3 md:m-4">{errorNotice}</div>

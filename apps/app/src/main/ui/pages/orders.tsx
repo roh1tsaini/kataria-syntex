@@ -764,13 +764,6 @@ export function OrdersPage() {
           <CompanyNeeded />
         ) : (
           <>
-            {error && firstPage && (
-              <LoadErrorNotice
-                message={error}
-                busy={register.isFetching}
-                onRetry={refresh}
-              />
-            )}
             <section ref={registerSectionRef} className="register-section">
               <RegisterToolbar
                 loading={!firstPage && !error}
@@ -827,6 +820,13 @@ export function OrdersPage() {
                   onChange={setDenier}
                 />
               </RegisterToolbar>
+              {error && firstPage && (
+                <LoadErrorNotice
+                  message={error}
+                  busy={register.isFetching}
+                  onRetry={refresh}
+                />
+              )}
               <RegisterCard>
                 {error && !firstPage ? (
                   <RegisterError

@@ -116,7 +116,14 @@ function focusRegion(container: HTMLElement | null) {
 export function useRowFocusRecovery<T extends { id: string }>(
   rows: readonly T[],
   containerRef: RefObject<HTMLElement | null>,
-  { paused = false }: { paused?: boolean } = {},
+  {
+    paused = false,
+    findRow = findRowElement,
+  }: {
+    paused?: boolean;
+    /** For a list that does not draw one record to a row. Keep it stable. */
+    findRow?: typeof findRowElement;
+  } = {},
 ) {
   const indexMapRef = useRef(new Map<string, number>());
   const prevIndexMapRef = useRef(new Map<string, number>());
@@ -143,7 +150,7 @@ export function useRowFocusRecovery<T extends { id: string }>(
         indexMapRef.current.get(rowId) ??
         prevIndexMapRef.current.get(rowId) ??
         0;
-      const rowEl = findRowElement(containerRef.current, index);
+      const rowEl = findRow(containerRef.current, index);
       pendingRef.current = {
         id: rowId,
         index,
@@ -152,7 +159,7 @@ export function useRowFocusRecovery<T extends { id: string }>(
       };
       setRecoveryTick((tick) => tick + 1);
     },
-    [containerRef],
+    [containerRef, findRow],
   );
 
   useEffect(() => {
@@ -204,7 +211,7 @@ export function useRowFocusRecovery<T extends { id: string }>(
       if (rows.length > 0 && container) {
         const targetIndex = Math.min(pending.index, rows.length - 1);
         const rowEl = rows[targetIndex]
-          ? findRowElement(container, targetIndex)
+          ? findRow(container, targetIndex)
           : null;
         if (rowEl) {
           target = findRowPrimaryControl(rowEl);
@@ -263,7 +270,7 @@ export function useRowFocusRecovery<T extends { id: string }>(
       cancelled = true;
       cleanupListeners();
     };
-  }, [rows, paused, recoveryTick, containerRef]);
+  }, [rows, paused, recoveryTick, containerRef, findRow]);
 
   return { recoverRowFocus, hasPendingRowFocus };
 }

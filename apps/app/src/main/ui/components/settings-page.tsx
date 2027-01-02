@@ -85,7 +85,10 @@ import { Kbd } from "@/ui/components/ui/kbd";
 import { OPENED_FROM, openedFrom } from "@/ui/lib/opened-from";
 import { noDragStyle } from "@/ui/components/title-bar";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { SettingsReturnContext } from "@/ui/hooks/use-settings-navigation";
+import {
+  SettingsReturnContext,
+  takeSettingsOpener,
+} from "@/ui/hooks/use-settings-navigation";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
 import { rememberLoadedRows } from "@/ui/lib/loaded-shape";
 import {
@@ -1022,6 +1025,32 @@ const isTypingTarget = (target: Element) =>
     "textarea, select, [contenteditable=true], input:not([type=radio], [type=checkbox], [type=range])",
   );
 
+const canTakeFocus = (element: HTMLElement) =>
+  element.isConnected &&
+  element.getClientRects().length > 0 &&
+  !element.closest("[inert], [hidden]");
+
+const settingsLink = () =>
+  document.querySelector<HTMLElement>(
+    '.shell-sidebar-footer a.shell-nav-link[href="/settings"]',
+  ) ?? document.getElementById("main-content");
+
+/** The page under Settings is inert until the address has moved back to it, so
+ *  the place that was being worked in gets the focus once it has. */
+function focusAfterClose(opener: HTMLElement | null) {
+  if (!opener?.isConnected || canTakeFocus(opener)) return;
+  const held = document.activeElement;
+  let left = SETTLE_FRAMES;
+  const tryFocus = () => {
+    const active = document.activeElement;
+    if (active !== held && active !== document.body) return;
+    if (canTakeFocus(opener)) opener.focus({ preventScroll: true });
+    else if ((left -= 1) > 0) requestAnimationFrame(tryFocus);
+    else settingsLink()?.focus({ preventScroll: true });
+  };
+  requestAnimationFrame(tryFocus);
+}
+
 function SettingsWindow() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -1046,11 +1075,7 @@ function SettingsWindow() {
   const navRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const flashCleanupRef = useRef<(() => void) | null>(null);
-  const openerRef = useRef(
-    document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null,
-  );
+  const [opener] = useState(takeSettingsOpener);
   // The search index only lists parts that exist on this device: no
   // Permissions off Android, no Printing off the desktop app.
   const hits = useMemo(() => {
@@ -1170,16 +1195,9 @@ function SettingsWindow() {
   };
 
   function restoreFocus() {
-    const opener = openerRef.current;
-    if (opener?.isConnected && opener.getClientRects().length > 0)
-      return opener;
-    return (
-      document.querySelector<HTMLElement>(
-        '.shell-sidebar-footer a.shell-nav-link[href="/settings"]',
-      ) ??
-      document.getElementById("main-content") ??
-      false
-    );
+    // Still inert: `focusAfterClose` waits for it.
+    if (opener?.isConnected) return canTakeFocus(opener) ? opener : false;
+    return settingsLink() ?? false;
   }
 
   return (
@@ -1190,7 +1208,9 @@ function SettingsWindow() {
         if (!next) leave(() => setClosing(true));
       }}
       onOpenChangeComplete={(next) => {
-        if (!next && closing) navigate(returnTo, { replace: true });
+        if (next || !closing) return;
+        focusAfterClose(opener);
+        navigate(returnTo, { replace: true });
       }}
     >
       <DialogContent

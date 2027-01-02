@@ -12,7 +12,7 @@ import type {
   StationJob,
 } from "@kataria-syntex/shared/printing-core";
 import { hasLabels } from "./challan-paper";
-import { recordLabels, recordPdf } from "./operation-print";
+import { forgetPaperSources, recordLabels, recordPdf } from "./operation-print";
 import { arrangePdf } from "./pdf/arrange-pdf";
 
 type Made = { title: string; bytes: Uint8Array<ArrayBuffer> };
@@ -41,6 +41,8 @@ export async function makeStationPdf(
     const labels = document === "branded" || document === "plain";
     if (!record || (labels && !hasLabels(record)))
       return { failure: "not_found" };
+    // The terms or a name may have been changed on another device just now.
+    await forgetPaperSources(job.company);
     const file = labels
       ? await recordLabels(record, document === "branded")
       : await recordPdf(record, { triplicate: document === "challan_3" });

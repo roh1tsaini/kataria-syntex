@@ -738,6 +738,23 @@ test("Settings opens over a dirty tab and returns to its exact task", async ({
   await expect(form.getByLabel("Remarks", { exact: true })).toHaveValue("42");
 });
 
+test("Settings opened with its shortcut gives the focus back", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A phone has no shortcut.");
+  await page.goto("/challans?task=new");
+  const remarks = page
+    .locator('[data-work-page="challan-form"]')
+    .getByLabel("Remarks", { exact: true });
+  await remarks.fill("Handle dry");
+  await page.keyboard.press("Control+,");
+  await expect(page.locator("[data-settings-dialog]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-settings-dialog]")).toHaveCount(0);
+  await expect(remarks).toBeFocused();
+});
+
 test("another tab cannot open the record already being edited", async ({
   page,
   isMobile,

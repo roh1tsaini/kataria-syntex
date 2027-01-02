@@ -5,6 +5,7 @@ import {
   getChallanDetail,
   saveChallan,
 } from "./operation-records";
+import { changeOrderStatus, deleteOrder, updateOrder } from "./orders-actions";
 
 const refused = { code: "invalid_request", status: 400 };
 
@@ -119,6 +120,87 @@ describe("saving a challan", () => {
     expect(row("orders", first).delivered_cones).toBe(0);
     await change(null);
     expect(row("orders", first).delivered_cones).toBe(15);
+  });
+
+  test("can be edited after its order or lot was deleted, cancelled or given to another party", async () => {
+    const { db, auth, order, lot, send, row, challanInput, deliver } =
+      testFirm();
+    const [gone, stopped, moved] = await order({}, {}, {});
+    if (!gone || !stopped || !moved) throw new Error("No orders");
+    const sent = await send(lot(10));
+    const rows = [
+      { orderId: gone.id, lotId: sent.lots[0]?.id, lotNo: "1" },
+      { orderId: stopped.id, lotNo: "2" },
+      { orderId: moved.id, lotNo: "3" },
+    ];
+    const finishOrderIds = [gone.id, stopped.id];
+    const { id } = await deliver(challanInput(rows, {}, { finishOrderIds }));
+    const challan = (revision: number | null) =>
+      changeOperationDeletion(db, auth, "challan", "firm", id, revision);
+    await challan(1);
+    await changeOperationDeletion(db, auth, "job_work", "firm", sent.id, 1);
+    await challan(null);
+    await saveChallan(
+      db,
+      auth,
+      challanInput(rows, {}, { finishOrderIds, revision: 3 }),
+      id,
+      reference(),
+    );
+    const now = (orderId: string) => Number(row("orders", orderId).revision);
+    await deleteOrder(db, auth, "firm", gone.id, now(gone.id));
+    await changeOrderStatus(db, auth, "firm", stopped.id, {
+      status: "cancelled",
+      reason: null,
+      revision: now(stopped.id),
+    });
+    await updateOrder(db, auth, "firm", moved.id, {
+      partyId: "party-2",
+      deliveryLocationId: null,
+      denier: "75D",
+      colorId: null,
+      jobWorkerId: null,
+      targetCones: 100,
+      targetKg: null,
+      notes: null,
+      date: moved.date,
+      revision: now(moved.id),
+    });
+    const edit = (next: typeof rows, over: object = {}) =>
+      saveChallan(
+        db,
+        auth,
+        challanInput(
+          next,
+          { remarks: "Gate 2", ...over },
+          { finishOrderIds, revision: 4 },
+        ),
+        id,
+        reference(),
+      );
+    await expect(edit(rows, { partyId: "party-2" })).rejects.toMatchObject(
+      refused,
+    );
+    await edit(rows);
+    expect(row("orders", stopped.id)).toMatchObject({ status: "cancelled" });
+    const { record } = await getChallanDetail(db, "firm", id);
+    expect(record).toMatchObject({ remarks: "Gate 2", revision: 5 });
+  });
+
+  test("a date moved over 1 April moves the financial year on the paper", async () => {
+    const { db, auth, challanInput, deliver } = testFirm();
+    const { id } = await deliver(challanInput([{}], { date: "2027-03-31" }));
+    const year = async () =>
+      (await getChallanDetail(db, "firm", id)).record.financialYear;
+    expect(await year()).toBe("FY 2026-27");
+    await saveChallan(
+      db,
+      auth,
+      challanInput([{}], { date: "2027-04-01" }, { revision: 1 }),
+      id,
+      reference(),
+    );
+    expect(await year()).toBe("FY 2027-28");
   });
 });
 

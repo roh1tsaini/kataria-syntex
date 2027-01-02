@@ -322,6 +322,9 @@ export async function syncChallanFinishedOrders(
   companyId: string,
   challanId: string,
   finishOrderIds: readonly string[],
+  /** What the challan finished before its edit. Of those, one that was deleted
+   *  or cancelled since is left as it is. */
+  finishedBefore: readonly string[],
   lineOrderIds: readonly (string | null)[],
   now: string,
 ): Promise<HistoryRecord[]> {
@@ -348,7 +351,8 @@ export async function syncChallanFinishedOrders(
         ),
       )
       .for("update");
-    if (targets.length !== finishing.size)
+    const found = new Set([...finishedBefore, ...targets.map((row) => row.id)]);
+    if ([...finishing].some((id) => !found.has(id)))
       throw new RegisterError("invalid_request", 400);
     history.push(
       ...(await setFinished(tx, companyId, targets, challanId, now)),
@@ -387,6 +391,7 @@ export async function syncDeliveryLinesDeletion(
     tx,
     companyId,
     recordId,
+    [],
     [],
     lines.map((row) => row.orderId),
     now,

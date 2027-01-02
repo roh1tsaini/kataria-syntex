@@ -73,6 +73,48 @@ test("an order number already used is refused on its own field", async ({
   );
 });
 
+test("a save keeps what someone else changed meanwhile", async ({
+  page,
+  sampleApi,
+}) => {
+  const change = async (path: string, body: Record<string, unknown>) => {
+    const response = await sampleApi.request(`/api${path}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ companyId: "test-company", ...body }),
+    });
+    expect(response.ok).toBe(true);
+  };
+  const suffix = settings(page).getByLabel("Suffix", { exact: true });
+
+  await page.goto(ORDERS);
+  await suffix.fill("/S");
+  await change("/orders/numbering", {
+    prefix: "NEW",
+    suffix: "",
+    resetOnFinancialYear: false,
+  });
+  await save(page).click();
+  await expect(save(page)).toHaveCount(0);
+  await expect(prefix(page)).toHaveValue("NEW");
+  await expect(suffix).toHaveValue("/S");
+
+  await page.goto(`${CHALLANS}&challan=delivery`);
+  await suffix.fill("/S");
+  await change("/challans/types/delivery", {
+    name: "Delivery Challan",
+    prefix: "NEW",
+    suffix: "",
+    terms: "No returns",
+    resetOnFinancialYear: false,
+  });
+  await save(page).click();
+  await expect(save(page)).toHaveCount(0);
+  await expect(prefix(page)).toHaveValue("NEW");
+  await expect(suffix).toHaveValue("/S");
+  await expect(settings(page).getByLabel("Terms")).toHaveValue("No returns");
+});
+
 test("the firm picked here changes only what Settings shows", async ({
   page,
   isMobile,

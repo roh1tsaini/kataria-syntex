@@ -281,3 +281,26 @@ test("an access change applies while the app is open", async ({
     menu(page, "Home", "Color recipes"),
   );
 });
+
+test("an access change leaves the person in the firm they work in", async ({
+  page,
+  sample,
+  isMobile,
+}) => {
+  await page.goto("/orders");
+  const firm = page.getByRole("combobox", { name: /^Company/ }).first();
+  const menuButton = page.getByRole("button", { name: "Open navigation" });
+  if (isMobile) await menuButton.click();
+  await firm.click();
+  await page.getByRole("option", { name: "Second test company" }).click();
+  await expect(page.getByText("No orders yet")).toBeVisible();
+
+  sample.data.user.authVersion += 1;
+  const reread = page.waitForResponse(/\/api\/companies$/);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await reread;
+  if (isMobile) await menuButton.click();
+  await expect(firm).toContainText("Second test company");
+});

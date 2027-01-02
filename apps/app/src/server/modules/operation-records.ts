@@ -377,11 +377,17 @@ async function settleRows(
   tx: Transaction,
   fields: ChallanSave["fields"],
   orderNames: Map<string, string>,
+  old: ChallanRecord | null,
 ) {
   const company = fields.companyId;
   const unique = (ids: (string | null | undefined)[]) => [
     ...new Set(ids.flatMap((id) => id ?? [])),
   ];
+  // An order or lot deleted or changed since may stay where it already was.
+  const kept = (link: "orderId" | "lotId") =>
+    old?.partyId === fields.partyId
+      ? old.rows.flatMap((row) => row[link] ?? [])
+      : [];
   const orderIds = unique(fields.rows.map((row) => row.orderId));
   if (orderIds.length) {
     const found = await tx
@@ -391,8 +397,10 @@ async function settleRows(
         and(
           inArray(orders.id, orderIds),
           eq(orders.companyId, company),
-          eq(orders.partyId, fields.partyId),
-          isNull(orders.deletedAt),
+          or(
+            and(eq(orders.partyId, fields.partyId), isNull(orders.deletedAt)),
+            inArray(orders.id, kept("orderId")),
+          ),
         ),
       );
     if (found.length !== orderIds.length)
@@ -412,7 +420,8 @@ async function settleRows(
           isNull(jobWorkLots.deletedAt),
         ),
       );
-    if (found.length !== lotIds.length)
+    const usable = new Set([...found.map((lot) => lot.id), ...kept("lotId")]);
+    if (lotIds.some((id) => !usable.has(id)))
       throw new RegisterError("invalid_request", 400);
     for (const lot of found) lotNos.set(lot.id, lot.lotNo);
   }
@@ -512,7 +521,7 @@ export function saveChallan(
       ),
     });
     const orderNames = new Map<string, string>();
-    const rows = await settleRows(tx, fields, orderNames);
+    const rows = await settleRows(tx, fields, orderNames, old);
     // What a saved challan does and which type it is stay fixed.
     if (old && old.typeId !== fields.typeId)
       throw new RegisterError("challan_type_fixed", 400);
@@ -579,6 +588,7 @@ export function saveChallan(
           company,
           recordId,
           input.finishOrderIds ?? [],
+          old?.finishOrderIds ?? [],
           [...(old?.rows ?? []), ...rows].map((row) => row.orderId ?? null),
           now,
         )),

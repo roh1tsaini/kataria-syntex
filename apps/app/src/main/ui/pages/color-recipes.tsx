@@ -68,6 +68,7 @@ import {
   useWideLayout,
 } from "@/ui/hooks/use-form-factor";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { RECIPE_NOUN } from "@/ui/lib/register-nouns";
 import {
@@ -333,6 +334,18 @@ export function ColorRecipesPage() {
     [appendLayer],
   );
   const { confirm, dialog: confirmDialog } = useConfirm();
+  const sectionRef = useRef<HTMLElement>(null);
+  const perRow = view === "list" ? 1 : columns;
+  const findTile = useCallback(
+    (section: HTMLElement | null, index: number) =>
+      section?.querySelectorAll<HTMLElement>(
+        `[data-index="${Math.floor(index / perRow)}"] .color-recipe-tile`,
+      )[index % perRow] ?? null,
+    [perRow],
+  );
+  const { recoverRowFocus } = useRowFocusRecovery(filtered, sectionRef, {
+    findRow: findTile,
+  });
   const deleteRecipe = useCallback(
     (record: ColorRecipeRecord, closeAfter = false) => {
       void confirm({
@@ -343,6 +356,7 @@ export function ColorRecipesPage() {
         onConfirm: async () => {
           try {
             await deleteColorRecipe(record.id);
+            recoverRowFocus(record.id);
             const current = registerAccountKey(useAuth.getState().user);
             if (closeAfter) closeLayers(0);
             if (current === account) {
@@ -365,7 +379,7 @@ export function ColorRecipesPage() {
         },
       });
     },
-    [account, closeLayers, confirm],
+    [account, closeLayers, confirm, recoverRowFocus],
   );
   const actionsFor = useCallback(
     (record: ColorRecipeRecord): RegisterAction[] => {
@@ -486,7 +500,7 @@ export function ColorRecipesPage() {
             action={wide ? undefined : addAction}
           />
 
-          <section className="register-section">
+          <section ref={sectionRef} className="register-section">
             <RegisterToolbar
               title="Color recipes"
               criteriaKey={`${viewKey}|${view}`}

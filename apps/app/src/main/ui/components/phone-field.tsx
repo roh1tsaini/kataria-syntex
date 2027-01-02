@@ -137,7 +137,10 @@ export function PhoneInput({
 
   const change = (event: ChangeEvent<HTMLInputElement>) => {
     const raw = event.target.value;
-    const pasted = raw.trim().startsWith("+") ? readPhone(raw) : null;
+    // A number copied from a chat or a contact can carry unseen marks or a
+    // bracket before its `+`.
+    const plus = raw.replace(/^[^\d+]+/, "");
+    const pasted = plus.startsWith("+") ? readPhone(plus) : null;
     const next = pasted?.digits ? pasted.country : country;
     const rawDigits = raw.replace(/\D/g, "");
     let before = raw

@@ -1,0 +1,47 @@
+/* The circle of a pull to refresh. It comes out from under the page's fixed
+   part, turns with the finger, and keeps turning while the page reads. */
+.pull-refresh {
+  position: fixed;
+  z-index: calc(var(--z-sticky) + 1);
+  inset-block-start: var(--pull-top, 0px);
+  inset-inline-start: calc(50% - var(--space-5));
+  display: grid;
+  width: calc(2 * var(--space-5));
+  height: calc(2 * var(--space-5));
+  place-items: center;
+  border: var(--border-w) solid var(--input);
+  border-radius: var(--radius-full);
+  background: var(--card);
+  color: var(--muted-foreground);
+  opacity: min(1, var(--pull, 0) * 2);
+  pointer-events: none;
+  transform: translateY(calc(var(--pull, 0) * var(--space-4)));
+}
+
+.pull-refresh > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  transform: rotate(calc(var(--pull, 0) * 270deg));
+}
+
+.pull-refresh[data-ready],
+.pull-refresh[data-state="load"] {
+  color: var(--primary);
+}
+
+.pull-refresh[data-state="load"] > svg {
+  animation: var(--animate-spin);
+}
+
+.pull-refresh[data-state="rest"] {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pull-refresh:not([data-state="pull"]) {
+    transition:
+      opacity var(--duration-navigation) var(--ease-out),
+      transform var(--duration-navigation) var(--ease-out),
+      visibility var(--duration-navigation);
+  }
+}

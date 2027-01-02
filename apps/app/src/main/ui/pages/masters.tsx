@@ -74,6 +74,7 @@ import {
   RegisterError,
   RegisterEmpty,
 } from "@/ui/components/register-controls";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { useRestartState } from "@/ui/hooks/use-restart-state";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
@@ -389,6 +390,8 @@ export function MastersPage() {
   };
 
   const filtered = records ?? EMPTY_RECORDS;
+  const sectionRef = useRef<HTMLElement>(null);
+  const { recoverRowFocus } = useRowFocusRecovery(filtered, sectionRef);
   const viewKey = useMemo(
     () => JSON.stringify([kind, searchQuery, sort]),
     [kind, searchQuery, sort],
@@ -467,6 +470,7 @@ export function MastersPage() {
         onConfirm: async () => {
           try {
             await deleteMasterRecord(record.kind, record.id);
+            recoverRowFocus(record.id);
             const current = registerAccountKey(useAuth.getState().user);
             if (closeAfter) closeLayers(0);
             if (current === account) {
@@ -489,7 +493,7 @@ export function MastersPage() {
         },
       });
     },
-    [account, closeLayers, confirm, removeRecord],
+    [account, closeLayers, confirm, recoverRowFocus, removeRecord],
   );
   const menu = useCallback(
     (record: MasterRecord) => {
@@ -705,14 +709,8 @@ export function MastersPage() {
             titleRef={registerTitleRef}
             action={wide ? undefined : addAction}
           />
-          {error && records !== null && (
-            <LoadErrorNotice
-              message={error}
-              busy={query.isFetching}
-              onRetry={() => void query.refetch()}
-            />
-          )}
           <section
+            ref={sectionRef}
             className="register-section"
             inert={records === null && !error}
           >
@@ -735,6 +733,13 @@ export function MastersPage() {
               noun={MASTER_NOUNS[kind]}
               lead={listNav}
             />
+            {error && records !== null && (
+              <LoadErrorNotice
+                message={error}
+                busy={query.isFetching}
+                onRetry={() => void query.refetch()}
+              />
+            )}
             <RegisterCard>
               {error && records === null ? (
                 <RegisterError

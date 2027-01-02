@@ -7,7 +7,12 @@ import {
 } from "@playwright/test";
 import { createSampleApi } from "../fixtures/sample-api";
 import { serveSampleApi } from "./fixtures/serve-api";
-import { colorRecipeTiles, pickTareItems, registerRows } from "./fixtures/app";
+import {
+  colorRecipeTiles,
+  menuChoice,
+  pickTareItems,
+  registerRows,
+} from "./fixtures/app";
 
 let sampleApi: ReturnType<typeof createSampleApi>;
 
@@ -2013,4 +2018,36 @@ test("wide masters lists fill the page and the first tab keeps its whole focus r
     await tabs.evaluate((node) => getComputedStyle(node).maskImage),
     "no mask cuts the ring",
   ).toBe("none");
+});
+
+test("removing a row or a record keeps the keyboard's place", async ({
+  page,
+}) => {
+  await page.goto("/masters?list=company&task=new");
+  const form = page.locator('[data-work-page="master-form"]');
+  const add = form.getByRole("button", { name: "Add phone", exact: true });
+  await add.click();
+  await form
+    .getByRole("button", { name: "Remove phone number 1" })
+    .press("Enter");
+  await expect(add).toBeFocused();
+
+  for (const [address, record] of [
+    ["/masters?list=party", "Arihant Textiles"],
+    ["/color-recipes", "75/36"],
+  ] as const) {
+    await page.goto(address);
+    await page
+      .getByRole("button", { name: new RegExp(`^More actions for ${record}`) })
+      .press("Enter");
+    await menuChoice(page, /^Delete/).press("Enter");
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete", exact: true })
+      .press("Enter");
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(
+      page.locator(".register-section [data-index] button:focus"),
+    ).toBeVisible();
+  }
 });

@@ -34,6 +34,7 @@ import {
 import { RegisterNoMatches, useRegisterWindow } from "./register-controls";
 import { RegisterServerEnd } from "./register-server-end";
 import { Checkbox } from "./ui/checkbox";
+import { LoadErrorNotice } from "./ui/load-error-notice";
 import { RegisterError } from "@/ui/components/register-controls";
 import { openRowMenu } from "@/ui/components/register-card";
 import "./process-overview.css";
@@ -48,6 +49,8 @@ export type HomeLaneData = {
   rows: readonly OrderRowItem[];
   loading: boolean;
   error: string | null;
+  /** False until the column was read once; a failed refresh keeps its cards. */
+  known: boolean;
   onRetry: () => void;
   emptyText: string;
   hasNextPage: boolean;
@@ -258,7 +261,7 @@ function HomeColumn({
   const listRef = useRef<HTMLUListElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const { rows } = lane;
-  const shown = !lane.loading && !lane.error;
+  const shown = lane.known;
   const list = useRegisterWindow(rows, listRef, board.phone ? 124 : 112, {
     enabled: shown && rows.length > 0,
     windowKey,
@@ -268,14 +271,23 @@ function HomeColumn({
     if (shown) rememberLoadedRows(homeLaneKey(lane.id), rows.length);
   }, [lane.id, shown, rows.length]);
 
-  if (lane.error)
+  if (lane.error && rows.length === 0)
     return <RegisterError message={lane.error} onRetry={lane.onRetry} />;
-  if (lane.loading)
+  if (!shown)
     return <HomeLaneLoading id={lane.id} selectable={board.selectable} />;
   if (rows.length === 0)
     return <p className="home-lane-empty">{lane.emptyText}</p>;
   return (
     <>
+      {lane.error && (
+        <div className="pb-(--space-2)">
+          <LoadErrorNotice
+            message={lane.error}
+            busy={false}
+            onRetry={lane.onRetry}
+          />
+        </div>
+      )}
       <ul
         ref={listRef}
         className="home-lane-virtual-list"
@@ -436,7 +448,7 @@ export function ProcessOverview({
             <div className="home-lane-head">
               <div className="home-lane-title-group">
                 <h2 className="home-lane-title">{lane.title}</h2>
-                {!lane.error && (
+                {(lane.known || lane.loading) && (
                   <span className="home-lane-count" aria-hidden={lane.loading}>
                     {lane.loading ? "\u2007" : fmtInt(lane.count)}
                   </span>

@@ -55,6 +55,7 @@ import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
 import { GlyphSwap, StartGlyphSwap } from "@/ui/components/phone-glyph-swap";
 import { PageSwipe, holdUntilSwiped } from "@/ui/components/phone-page-swipe";
+import { PullRefresh } from "@/ui/components/pull-refresh";
 import {
   DrawerAccount,
   Navigation,
@@ -1268,6 +1269,9 @@ function Shell({
                 forceMenu={calculatorPageOpen}
                 onOpen={openDrawer}
               />
+              {phone && (
+                <PullRefresh pageRef={pageRef} isOpenRef={drawerOpenRef} />
+              )}
               <WorkActionsSync
                 phone={phone}
                 rootRef={rootRef}

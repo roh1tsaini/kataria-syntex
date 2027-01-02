@@ -14,6 +14,8 @@ import {
 } from "@kataria-syntex/shared/challan-core";
 import type { TareItemSnapshot } from "@kataria-syntex/shared/tare-item";
 import { boxNumbers, focusBox, type BoxDraft } from "@/ui/hooks/use-box-groups";
+import { LOT_IS_FULL } from "@/ui/lib/challan-issues";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { computeBoxMetrics, type BoxErrors } from "@/ui/lib/weight-field";
 import { Button } from "./ui/button";
 import { Field, FieldLabel } from "./ui/field";
@@ -312,6 +314,7 @@ export function BoxRows({
         ];
       if (below) below.focus();
       else if (weights.length < MAX_CHALLAN_BOXES) onAdd(groupKey);
+      else notifyFormErrors(LOT_IS_FULL);
     },
     [groupKey, onAdd],
   );

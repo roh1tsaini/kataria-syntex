@@ -1248,3 +1248,159 @@ describe("job work lots date range (test API)", () => {
     expect(otherRange.status).toBe(400);
   });
 });
+
+describe("Dev mode follows the server", () => {
+  const firm = "company=test-company";
+  const date = "2026-12-21";
+  const headers = () => ({
+    "Content-Type": "application/json",
+    "X-Operation-Id": crypto.randomUUID(),
+    "X-Operation-Created-At": new Date().toISOString(),
+  });
+  async function setUp() {
+    const api = createSampleApi();
+    const call = async <T>(method: string, path: string, body?: object) => {
+      const answer = await api.request(`/api${path}`, {
+        method,
+        headers: headers(),
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const text = await answer.text();
+      return { status: answer.status, body: JSON.parse(text || "{}") as T };
+    };
+    const [order] = (
+      await call<{
+        orders: { id: string; revision: number; partyId: string }[];
+      }>("POST", "/orders", {
+        companyId: "test-company",
+        date,
+        orders: [
+          {
+            partyId: "test-owner",
+            deliveryLocationId: null,
+            denier: "150/48",
+            colorId: null,
+            jobWorkerId: null,
+            targetCones: 100,
+            targetKg: null,
+            notes: null,
+          },
+        ],
+      })
+    ).body.orders;
+    if (!order) throw new Error("No order");
+    return { call, order };
+  }
+  type Lot = { id: string; state: string; lotNo: string } & Record<
+    "pendingCones" | "lostCones",
+    number
+  >;
+
+  test("an undone return, a second count, and an edit after both", async () => {
+    const { call, order } = await setUp();
+    const save = (
+      method: string,
+      path: string,
+      lot: object,
+      revision: number | null,
+    ) =>
+      call<{ id: string }>(method, path, {
+        revision,
+        reason: "",
+        fields: {
+          companyId: "test-company",
+          date,
+          jobWorkerId: "test-worker",
+          jobWorkerName: "Surat Dye Works",
+          makeChallan: false,
+          lots: [
+            {
+              key: "lot",
+              denier: "150/48",
+              allocations: [{ orderId: order.id }],
+              boxes: [{ key: "box", cones: "20" }],
+              ...lot,
+            },
+          ],
+        },
+      });
+    const { id } = (await save("POST", "/job-work/records", {}, null)).body;
+    const lot = async () => {
+      const read = await call<{ lotStates: Lot[] }>(
+        "GET",
+        `/job-work/records/${id}?${firm}`,
+      );
+      const [state] = read.body.lotStates;
+      if (!state) throw new Error("No lot");
+      return state;
+    };
+    const own = await lot();
+    const back = (cones: number, rest = "pending") =>
+      call<{ return: { id: string } }>(
+        "POST",
+        `/job-work/lots/${own.id}/returns?${firm}`,
+        { date, cones, rest },
+      );
+    await back(8);
+    const second = (await back(7, "lost")).body.return.id;
+    await call("DELETE", `/job-work/returns/${second}?${firm}`);
+    expect(await lot()).toMatchObject({
+      state: "partial",
+      pendingCones: 12,
+      lostCones: 0,
+    });
+    expect((await back(14)).status).toBe(201);
+    expect((await back(1)).status).toBe(409);
+    await call("DELETE", `/orders/${order.id}?${firm}&revision=1`);
+    // Two more came back than were sent, and the order is gone.
+    const kept = { id: own.id, lotNo: own.lotNo };
+    const path = `/job-work/records/${id}`;
+    expect((await save("PUT", path, kept, 1)).status).toBe(200);
+  });
+
+  test("a restored delivery challan counts for its order again", async () => {
+    const { call, order } = await setUp();
+    const challan = await call<{ id: string }>("POST", "/challans", {
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: "test-company",
+        challanType: "delivery",
+        typeId: "delivery",
+        date,
+        partyId: "test-owner",
+        partyName: "Shah Textiles",
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
+        remarks: "",
+        rows: [
+          {
+            key: "row",
+            boxNo: "",
+            lotNo: "",
+            denier: "150/48",
+            colorId: null,
+            colorLabel: "",
+            bags: "",
+            cones: "30",
+            grossKg: "30",
+            orderId: order.id,
+          },
+        ],
+      },
+    });
+    const { id } = challan.body;
+    const delivered = async () =>
+      (
+        await call<{ order: { progress: { deliveredCones: number } } }>(
+          "GET",
+          `/orders/${order.id}?${firm}`,
+        )
+      ).body.order.progress.deliveredCones;
+    expect(await delivered()).toBe(30);
+    await call("DELETE", `/challans/${id}?${firm}`, { revision: 1 });
+    expect(await delivered()).toBe(0);
+    await call("POST", `/recycle-bin/challan/${id}/restore?${firm}`);
+    expect(await delivered()).toBe(30);
+  });
+});

@@ -1902,7 +1902,7 @@ button.receipt-title {
   border-end-end-radius: calc(var(--radius-surface) - var(--border-w));
 }
 
-.receipt-card .receipt-actions {
+.receipt-card :is(.receipt-actions, .ui-check) {
   position: relative;
   z-index: calc(var(--z-base) + 1);
 }

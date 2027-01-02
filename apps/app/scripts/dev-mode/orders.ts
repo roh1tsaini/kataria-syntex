@@ -716,6 +716,14 @@ export function devOrdersApi(
     exportState,
     replaceState,
     findOrder: (id: string) => find(id)?.order ?? null,
+    /** One in the Recycle bin too, for a record that still names it. */
+    storedOrder: (id: string) =>
+      orders.find((row) => row.order.id === id)?.order ?? null,
+    /** Those in the Recycle bin too. */
+    storedOrders: (companyId: string) =>
+      orders.flatMap(({ order }) =>
+        order.companyId === companyId ? [order] : [],
+      ),
     allActiveOrders: (companyId: string) =>
       orders
         .filter((row) => !row.deletedAt && row.order.companyId === companyId)

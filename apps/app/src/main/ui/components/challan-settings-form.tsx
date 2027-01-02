@@ -14,7 +14,7 @@ import { useChallanTypes } from "@/lib/challan-types";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
-import { useSettingsDraft } from "@/ui/hooks/use-settings-draft";
+import { rebaseDraft, useSettingsDraft } from "@/ui/hooks/use-settings-draft";
 import { todayIso } from "@/ui/lib/date-iso";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { LoadingButton } from "./loading-button";
@@ -134,14 +134,22 @@ export function useChallanSettings({
     notifyFormErrors(null);
     setSaving(true);
     try {
+      const latest = first
+        ? undefined
+        : (await typesQuery.refetch({ throwOnError: true })).data?.types.find(
+            (row) => row.id === type?.id,
+          );
+      const values = latest
+        ? rebaseDraft(initial, draft, draftOf(latest))
+        : draft;
       await saveChallanType(
         {
           companyId,
-          name,
-          prefix: draft.prefix.trim(),
-          suffix: draft.suffix.trim(),
-          terms: draft.terms.trim(),
-          resetOnFinancialYear: draft.resetOnFinancialYear,
+          name: values.name.trim(),
+          prefix: values.prefix.trim(),
+          suffix: values.suffix.trim(),
+          terms: values.terms.trim(),
+          resetOnFinancialYear: values.resetOnFinancialYear,
           ...(first || draft.nextNumber !== initial.nextNumber
             ? { nextNumber: next }
             : {}),
@@ -149,7 +157,7 @@ export function useChallanSettings({
         type?.id ?? null,
         first,
       );
-      await finish(name);
+      await finish(values.name.trim());
     } catch (error) {
       setSaving(false);
       const code = error instanceof ApiError ? error.code : null;

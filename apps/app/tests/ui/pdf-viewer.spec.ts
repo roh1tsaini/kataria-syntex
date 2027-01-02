@@ -443,6 +443,29 @@ test("a double click looks twice as close, and back", async ({ page }) => {
   await expect.poll(() => zoomNow(page)).toBe(opening);
 });
 
+test("after a closer look and back the paper still fits a new width", async ({
+  page,
+}) => {
+  await openPaper(page);
+  const opening = await zoomNow(page);
+  const place = await blankPlace(page);
+  const lookCloser = async () => {
+    if (phoneLayout(page)) {
+      await page.touchscreen.tap(place.x, place.y);
+      await page.touchscreen.tap(place.x, place.y);
+    } else await page.mouse.dblclick(place.x, place.y);
+  };
+  await lookCloser();
+  await expect.poll(() => zoomNow(page)).toBeGreaterThan(opening * 1.9);
+  // A third tap too soon would count with the two before it.
+  await page.waitForTimeout(700);
+  await lookCloser();
+  await expect.poll(() => zoomNow(page)).toBe(opening);
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.setViewportSize({ width: width - 60, height });
+  await expect.poll(() => zoomNow(page)).toBeLessThan(opening - 5);
+});
+
 test("a mouse drags the paper, and words are still selected", async ({
   page,
 }) => {
@@ -642,6 +665,25 @@ test("a changed challan with many boxes gets its new pages", async ({
     .evaluate((node) => node.scrollTo(0, node.scrollHeight));
   await expect(page.locator(".pdf-count")).not.toHaveText(/^Page 1 of/);
   await expect(page.locator(".pdf-picture canvas").last()).toBeVisible();
+});
+
+test("terms changed in Settings over the paper are on it, and print", async ({
+  page,
+}) => {
+  test.skip(phoneLayout(page), "Settings is a page of its own on a phone");
+  await stubDevice(page, "none");
+  await openPaper(page);
+  const words = page.locator(".pdf-text").first();
+  await expect(words).toContainText("Challan totals");
+  await page.keyboard.press("Control+,");
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await settings.getByRole("link", { name: /^Challans/ }).click();
+  await settings.getByRole("button", { name: /^Delivery Challan/ }).click();
+  await settings
+    .getByRole("textbox", { name: /terms/i })
+    .fill("Check every box on arrival.");
+  await settings.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(words).toContainText("Check every box on arrival.");
 });
 
 test("a job work challan shows its paper in both places", async ({ page }) => {

@@ -270,11 +270,8 @@ function RejectedListSection({
   onSendRedye: () => void;
   onRemove: (item: JobWorkRejectItem) => void;
 }) {
-  const selectedTotal = useMemo(
-    () =>
-      rejects
-        .filter((item) => selectedIds.has(item.lotId))
-        .reduce((sum, item) => sum + item.availableCones, 0),
+  const picked = useMemo(
+    () => rejects.filter((item) => selectedIds.has(item.lotId)),
     [rejects, selectedIds],
   );
 
@@ -291,10 +288,11 @@ function RejectedListSection({
 
   return (
     <div className="grid gap-(--space-3)">
-      {selectedIds.size > 0 && (
+      {picked.length > 0 && (
         <div className="jw-bulk-bar" role="status">
           <span className="jw-bulk-count">
-            {fmtInt(selectedTotal)} cones selected
+            {fmtInt(picked.reduce((sum, item) => sum + item.availableCones, 0))}{" "}
+            cones selected
           </span>
           <div className="jw-bulk-actions">
             <Button type="button" size="sm" onClick={onSendRedye}>
@@ -745,6 +743,8 @@ export function JobWorkPage() {
     () => lots.filter((lot) => lot.state !== "returned").map((lot) => lot.id),
     [lots],
   );
+  /** A ticked lot that came back since is no longer there to act on. */
+  const tickedLotIds = openLotIds.filter((id) => selectedLotIds.has(id));
   const tick = useCallback(
     (lot: JobWorkLotStateRecord) =>
       selectable &&
@@ -1149,18 +1149,26 @@ export function JobWorkPage() {
       })
     : [];
 
-  const activeLoading =
+  const activeQuery =
     effectiveTab === "rejected"
-      ? rejectsQuery.isPending && !rejectsQuery.isError
+      ? rejectsQuery
       : lotsShown
-        ? lotsQuery.isPending && !lotsQuery.isError
-        : workersQuery.isPending && !workersQuery.isError;
-  const activeError =
-    effectiveTab === "rejected"
-      ? rejectsQuery.isError
-      : lotsShown
-        ? lotsQuery.isError
-        : workersQuery.isError;
+        ? lotsQuery
+        : workersQuery;
+  const activeLoading = activeQuery.isPending;
+  const activeError = activeQuery.isError && !activeQuery.data;
+  const errorText = friendlyError(
+    activeQuery.error,
+    activeQuery === workersQuery
+      ? "Could not load job workers. Check your connection and try again."
+      : undefined,
+  );
+  // Rows already read stay when reading them again fails, and more rows that
+  // fail to load say so at the end of the list.
+  const refreshFailed =
+    activeQuery.isError &&
+    !activeError &&
+    !(activeQuery === lotsQuery && lotsQuery.isFetchNextPageError);
   const activeTotal =
     effectiveTab === "rejected"
       ? rejectsQuery.data?.rejects.length
@@ -1300,11 +1308,19 @@ export function JobWorkPage() {
               ) : null}
             </RegisterToolbar>
 
-            {lotsShown && lotsState === "out" && selectedLotIds.size > 0 && (
+            {refreshFailed && (
+              <LoadErrorNotice
+                message={errorText}
+                busy={activeQuery.isFetching}
+                onRetry={() => void activeQuery.refetch()}
+              />
+            )}
+
+            {lotsShown && lotsState === "out" && tickedLotIds.length > 0 && (
               <div className="jw-bulk-bar" role="status">
                 <span className="jw-bulk-count">
-                  {fmtInt(selectedLotIds.size)}{" "}
-                  {selectedLotIds.size === 1 ? "lot" : "lots"} selected
+                  {fmtInt(tickedLotIds.length)}{" "}
+                  {tickedLotIds.length === 1 ? "lot" : "lots"} selected
                 </span>
                 <div className="jw-bulk-actions">
                   <Button
@@ -1319,12 +1335,11 @@ export function JobWorkPage() {
                     type="button"
                     size="sm"
                     disabled={oneTapReturn.isPending}
-                    onClick={() => {
-                      const ids = [...selectedLotIds];
-                      void oneTapReturn.markReturned(ids, {
+                    onClick={() =>
+                      void oneTapReturn.markReturned(tickedLotIds, {
                         onReturned: clearSelection,
-                      });
-                    }}
+                      })
+                    }
                   >
                     <Check aria-hidden />
                     Mark returned
@@ -1335,12 +1350,9 @@ export function JobWorkPage() {
 
             {effectiveTab === "workers" && !lotsShown ? (
               <RegisterCard>
-                {workersQuery.isError ? (
+                {activeError ? (
                   <RegisterError
-                    message={friendlyError(
-                      workersQuery.error,
-                      "Could not load job workers. Check your connection and try again.",
-                    )}
+                    message={errorText}
                     busy={workersQuery.isFetching}
                     onRetry={() => void workersQuery.refetch()}
                   />
@@ -1382,12 +1394,8 @@ export function JobWorkPage() {
                 rejects={filteredRejects}
                 hasSearch={Boolean(debouncedSearch)}
                 onClearSearch={() => setSearch("")}
-                loading={rejectsQuery.isPending && !rejectsQuery.isError}
-                error={
-                  rejectsQuery.isError
-                    ? friendlyError(rejectsQuery.error)
-                    : null
-                }
+                loading={activeLoading}
+                error={activeError ? errorText : null}
                 retrying={rejectsQuery.isFetching}
                 onRetry={() => void rejectsQuery.refetch()}
                 selectedIds={selectedRejectIds}
@@ -1397,13 +1405,13 @@ export function JobWorkPage() {
               />
             ) : (
               <RegisterCard>
-                {lotsQuery.isError ? (
+                {activeError ? (
                   <RegisterError
-                    message={friendlyError(lotsQuery.error)}
+                    message={errorText}
                     busy={lotsQuery.isFetching}
                     onRetry={() => void lotsQuery.refetch()}
                   />
-                ) : lotsQuery.isPending && !lotsQuery.isError ? (
+                ) : lotsQuery.isPending ? (
                   <RegisterRowsSkeleton
                     kind={jobWorkSkeletonKind(lotsState, canEdit)}
                     list={jobWorkListKey(lotsState)}

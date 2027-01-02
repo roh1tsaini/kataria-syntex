@@ -6,6 +6,7 @@ import {
   challanLabels,
   challanPaper,
   hasLabels,
+  onPaperSourcesEdited,
   printPaper,
   sharePaper,
   warmChallanPaper,
@@ -32,11 +33,27 @@ const makePaper = (record: PaperRecord, kind: PaperKind) =>
     ? challanPaper(record)
     : challanLabels(record, kind === "branded");
 
+/** Goes up when the terms, the firm or a party is saved while the paper is
+ *  open, such as in Settings over it. */
+function useSourceEdits(companyId: string): number {
+  const [edits, setEdits] = useState(0);
+  useEffect(
+    () => onPaperSourcesEdited(companyId, () => setEdits((count) => count + 1)),
+    [companyId],
+  );
+  return edits;
+}
+
 /** One PDF of a saved challan, made once it is `wanted`. It is made again only
- *  when the record changes, and the old paper stays on screen until the new one
- *  is ready. */
-function usePaper(record: PaperRecord, kind: PaperKind, wanted = true) {
-  const key = `${record.kind}:${record.id}:${record.revision}:${record.challanNo}`;
+ *  when the record or what prints with it changes, and the old paper stays on
+ *  screen until the new one is ready. */
+function usePaper(
+  record: PaperRecord,
+  edits: number,
+  kind: PaperKind,
+  wanted = true,
+) {
+  const key = `${record.kind}:${record.id}:${record.revision}:${record.challanNo}:${edits}`;
   const [made, setMade] = useState<{ key: string; file: PdfFile } | null>(null);
   const [failed, setFailed] = useState<{ key: string; error: string } | null>(
     null,
@@ -125,9 +142,10 @@ export function ChallanPaperPage({
   const [busy, setBusy] = useState<"print" | "share" | null>(null);
   const [near, setNear] = useState(false);
   const labels = hasLabels(record);
-  const challan = usePaper(record, "challan");
-  const branded = usePaper(record, "branded", labels && near);
-  const plain = usePaper(record, "plain", labels && near);
+  const edits = useSourceEdits(record.companyId);
+  const challan = usePaper(record, edits, "challan");
+  const branded = usePaper(record, edits, "branded", labels && near);
+  const plain = usePaper(record, edits, "plain", labels && near);
   const papers = { challan, branded, plain };
   // Behind the details the buttons still take the challan.
   const showing = pane === "details" || !labels ? "challan" : pane;

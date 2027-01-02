@@ -43,3 +43,37 @@ test("order form closes cleanly when unchanged and confirms discard after edits"
   await expect(discardDialog).toHaveCount(0);
   await expect(form).toHaveCount(0);
 });
+
+test("a second browser Back waits for the answer too", async ({ page }) => {
+  await page.goto("/masters?list=party");
+  await page.getByRole("button", { name: "Add party", exact: true }).click();
+  const name = page.getByLabel("Name", { exact: true });
+  await name.fill("Half typed");
+  const question = page.getByRole("alertdialog", {
+    name: "Discard unsaved changes?",
+  });
+  await page.goBack();
+  await expect(question).toBeVisible();
+  await page.goBack();
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(name).toHaveValue("Half typed");
+});
+
+test("browser Back over an open picker asks before the form closes", async ({
+  page,
+}) => {
+  await page.goto("/masters?list=party");
+  await page.getByRole("button", { name: "Add party", exact: true }).click();
+  const name = page.getByLabel("Name", { exact: true });
+  await name.fill("Half typed");
+  await page.getByRole("button", { name: /^Country,/ }).click();
+  await expect(page.getByText("Afghanistan", { exact: true })).toBeVisible();
+  await page.goBack();
+  const question = page.getByRole("alertdialog", {
+    name: "Discard unsaved changes?",
+  });
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(name).toHaveValue("Half typed");
+});

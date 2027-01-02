@@ -93,6 +93,7 @@ import { useDraftSave } from "@/ui/hooks/use-draft-save";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { colorNameOf, useEntryMasters } from "@/ui/hooks/use-entry-masters";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useOpenedRecord } from "@/ui/hooks/use-opened-record";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { usePartyAddress } from "@/ui/hooks/use-party-address";
 import { challanIssueTexts } from "@/ui/lib/challan-issues";
@@ -115,18 +116,7 @@ const phoneAtMount = () => window.matchMedia("(width < 768px)").matches;
 /** A PC starts with one row to type in; a phone adds items from its sheet. */
 const firstItems = () => (phoneAtMount() ? [] : [blankItem()]);
 
-/** The form of a Delivery Challan or a custom one: new, saved or a draft. */
-export function ChallanForm({
-  companyId,
-  initialDraft,
-  draft = null,
-  startType = null,
-  prefillRowIds = null,
-  onBack,
-  onSaved,
-  onPrintSaved,
-  onSwitchType,
-}: {
+type ChallanFormProps = {
   companyId: string;
   /** The saved challan being edited. */
   initialDraft: ChallanDraft | null;
@@ -141,7 +131,33 @@ export function ChallanForm({
   onPrintSaved?: (id: string) => void;
   /** Another type can need another form. Without this, job work types stay out. */
   onSwitchType?: (typeId: string) => void;
-}) {
+};
+
+/** The form of a Delivery Challan or a custom one: new, saved or a draft. */
+export function ChallanForm(props: ChallanFormProps) {
+  const { opened, setTouched } = useOpenedRecord(props.initialDraft);
+  return (
+    <ChallanFields
+      key={opened?.revision}
+      {...props}
+      initialDraft={opened}
+      onTouched={setTouched}
+    />
+  );
+}
+
+function ChallanFields({
+  companyId,
+  initialDraft,
+  draft = null,
+  startType = null,
+  prefillRowIds = null,
+  onBack,
+  onSaved,
+  onPrintSaved,
+  onSwitchType,
+  onTouched,
+}: ChallanFormProps & { onTouched: (touched: boolean) => void }) {
   const phone = useFormFactor();
   const formRef = useRef<HTMLFormElement>(null);
   const operation = useOperationSave("challan");
@@ -541,12 +557,14 @@ export function ChallanForm({
     });
   const dirty =
     baseline !== null && !nothingEntered && isSnapshotDirty(baseline, snapshot);
-  const leave = useCleanLeave(dirty || busy, () => setBaseline(snapshot));
+  const touched = dirty || busy;
+  useEffect(() => onTouched(touched), [onTouched, touched]);
+  const leave = useCleanLeave(touched, () => setBaseline(snapshot));
   const { requestBack, confirmLeave, dialog } = useDiscardGuard(dirty, () =>
     leave(onBack),
   );
 
-  const chooseType = (next: string) => {
+  const chooseType = async (next: string) => {
     const picked = types.find((type) => type.id === next);
     if (!picked) return;
     if (picked.challanType === "job_work") {
@@ -556,10 +574,31 @@ export function ChallanForm({
       return;
     }
     const { challanType: kind } = picked;
+    // The other kind has its own table, so what was typed in this one goes.
+    const swaps = kind !== challanType;
+    const typed = delivery
+      ? !groups.every(isBlankGroup)
+      : !isEmptyChallan({ rows: items });
+    if (
+      swaps &&
+      typed &&
+      !(await confirm({
+        title: "Change the challan type?",
+        description: "The typed boxes will be lost.",
+        confirmLabel: "Change",
+        destructive: true,
+      }))
+    )
+      return;
     whenReady(picked, () => {
       setTypeId(next);
       setChallanType(kind);
       setErrors((current) => ({ ...current, type: undefined }));
+      if (!swaps) return;
+      addingRef.current.clear();
+      setAdding([]);
+      setGroups([blankDeliveryGroup()]);
+      setItems(firstItems());
     });
   };
 
@@ -841,7 +880,7 @@ export function ChallanForm({
               ? { id: initialDraft.typeId, name: initialDraft.typeName }
               : null,
             disabled: Boolean(initialDraft),
-            onChange: chooseType,
+            onChange: (next) => void chooseType(next),
           }}
           date={date}
           onDate={(next) => {

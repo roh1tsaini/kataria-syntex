@@ -141,6 +141,16 @@ export function saveChallanType(
           ));
     if (used) throw new RegisterError("challan_number_used");
 
+    const numberBefore =
+      old && input.nextNumber !== undefined
+        ? await readSeriesCounter(
+            tx,
+            company,
+            typeId,
+            counterYear(Boolean(old.resetOnFinancialYear), indiaToday()),
+            true,
+          )
+        : undefined;
     const now = new Date().toISOString();
     const values = {
       name: input.name,
@@ -175,7 +185,7 @@ export function saveChallanType(
         old ? "edited" : "added",
         company,
         { ...input, id: typeId },
-        old,
+        old && { ...old, nextNumber: numberBefore },
       ),
     ]);
     return { id: typeId };

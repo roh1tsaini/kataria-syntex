@@ -6,6 +6,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
+import { flushSync } from "react-dom";
 import { Plus, Trash, X } from "lucide-react";
 import {
   TARE_APPLIES_TO,
@@ -135,6 +136,33 @@ const WeightNumberField = memo(function WeightNumberField({
   );
 });
 
+/**
+ * Fades a row out, removes it, and hands its focus to the row that takes its
+ * place, or to the button that adds one, so a keyboard keeps its place.
+ */
+async function removePart(
+  button: HTMLElement,
+  rowSelector: string,
+  remove: () => void,
+) {
+  const row = button.closest<HTMLElement>(rowSelector);
+  const list = button.closest<HTMLElement>("[data-part-list]");
+  const rows = () => [
+    ...(list?.querySelectorAll<HTMLElement>(rowSelector) ?? []),
+  ];
+  await animateRowRemoval(row);
+  const at = row ? rows().indexOf(row) : -1;
+  const focused = row?.contains(document.activeElement);
+  flushSync(remove);
+  if (at < 0 || !focused) return;
+  const left = rows();
+  (
+    left[Math.min(at, left.length - 1)]?.querySelector<HTMLElement>(
+      "[data-remove-part]",
+    ) ?? list?.querySelector<HTMLElement>("[data-add-part]")
+  )?.focus({ preventScroll: true });
+}
+
 function RemovePartButton({
   label,
   onClick,
@@ -153,10 +181,8 @@ function RemovePartButton({
       shape="circle"
       className="shrink-0 text-muted-foreground hover:bg-(--destructive-soft) hover:text-destructive"
       aria-label={label}
-      onClick={async (event) => {
-        await animateRowRemoval(event.currentTarget.closest<HTMLElement>(row));
-        onClick();
-      }}
+      data-remove-part=""
+      onClick={(event) => void removePart(event.currentTarget, row, onClick)}
     >
       <X aria-hidden />
     </Button>
@@ -221,6 +247,7 @@ function PhoneListField({
         role="group"
         aria-labelledby={`${id}-label`}
         className="master-phone-list"
+        data-part-list=""
       >
         {rows.map((phone, index) => {
           const error = errorFor(index);
@@ -260,6 +287,7 @@ function PhoneListField({
               type="button"
               variant="outline"
               size="sm"
+              data-add-part=""
               onClick={() => {
                 if (rowCount >= MAX_PHONES) return;
                 focusAt.current = rowCount;
@@ -441,6 +469,7 @@ export function MasterFields({
           <section
             className="master-fields"
             aria-labelledby={`${sectionId}-locations`}
+            data-part-list=""
           >
             <div className="master-section-head">
               <h3 id={`${sectionId}-locations`} className="sub-title">
@@ -503,14 +532,14 @@ export function MasterFields({
                         type="button"
                         className="entry-row-remove mt-6"
                         aria-label={`Remove address ${index + 1}`}
-                        onClick={async (event) => {
-                          await animateRowRemoval(
-                            event.currentTarget.closest<HTMLElement>(
-                              ".entry-row",
-                            ),
-                          );
-                          removeLocation(location.id);
-                        }}
+                        data-remove-part=""
+                        onClick={(event) =>
+                          void removePart(
+                            event.currentTarget,
+                            ".entry-row",
+                            () => removeLocation(location.id),
+                          )
+                        }
                       >
                         <Trash aria-hidden />
                       </button>
@@ -525,6 +554,7 @@ export function MasterFields({
                   type="button"
                   size="sm"
                   variant="outline"
+                  data-add-part=""
                   onClick={() => {
                     const id = randomId();
                     focusLocationId.current = id;
